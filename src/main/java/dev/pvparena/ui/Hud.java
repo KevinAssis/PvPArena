@@ -42,10 +42,11 @@ public class Hud extends CustomUIHud {
     private static final String LAYER = "dev.killnerdado.Hud";
     private static final Map<UUID, Hud> INSTANCES = new ConcurrentHashMap<>();
     private static final String[] DIRECTIONS = {
-        "↑ Em frente", "↗ Frente à direita", "→ À direita", "↘ Atrás à direita",
-        "↓ Atrás", "↙ Atrás à esquerda", "← À esquerda", "↖ Frente à esquerda"
+        "Em frente", "Frente à direita", "À direita", "Atrás à direita",
+        "Atrás", "Atrás à esquerda", "À esquerda", "Frente à esquerda"
     };
 
+    private String raceStatus = "";
     private String arenaGuide = "";
 
     public Hud(@Nonnull PlayerRef player) {
@@ -55,6 +56,7 @@ public class Hud extends CustomUIHud {
 
     @Override
     protected void build(@Nonnull UICommandBuilder builder) {
+        raceStatus = "";
         arenaGuide = "";
         builder.appendInline(null, SCOREBOARD);
     }
@@ -82,7 +84,6 @@ public class Hud extends CustomUIHud {
         Anchor guideRow = new Anchor();
         guideRow.setHeight(Value.of(guideHeight));
         builder.setObject("#RaceStatus.Anchor", raceRow);
-        builder.set("#RaceStatus.Text", race);
         builder.setObject("#ArenaGuide.Anchor", guideRow);
         builder.set("#ArenaGuide.Visible", center != null);
         builder.setObject("#ScoreboardHud.Anchor", panel);
@@ -93,38 +94,45 @@ public class Hud extends CustomUIHud {
                 hud.update(false, builder);
             }
         }
-        refreshArenaGuide(world, store, center);
+        refreshArenaGuide(world, store, arena);
     }
 
-    public static void refreshArenaGuide(World world, Store<EntityStore> store, Vector3dc center) {
+    public static void refreshArenaGuide(World world, Store<EntityStore> store, ArenaRace race) {
         for (PlayerRef player : world.getPlayerRefs()) {
-            Hud hud = INSTANCES.get(player.getUuid());
+            UUID id = player.getUuid();
+            Hud hud = INSTANCES.get(id);
             var ref = player.getReference();
             if (hud == null || ref == null || !ref.isValid() || ref.getStore() != store) continue;
 
+            Vector3dc target = race.guideTarget(id);
+            String status = race.hudLabel(id, target);
             String guide = "";
-            if (center != null) {
-                var race = ArenaRace.get(store);
-                var target = race.guideTarget(player.getUuid());
+            if (target != null) {
                 var transform = store.getComponent(ref, TransformComponent.getComponentType());
                 var head = store.getComponent(ref, HeadRotation.getComponentType());
                 if (transform != null) {
                     var position = transform.getPosition();
                     float yaw = head == null ? transform.getRotation().yaw() : head.getRotation().yaw();
-                    guide = race.guideLabel(player.getUuid())
-                        + directionToArena(target.x() - position.x(), target.y() - position.y(), target.z() - position.z(), yaw)
+                    guide = race.guideLabel(id)
+                        + directionToTarget(target.x() - position.x(), target.y() - position.y(), target.z() - position.z(),
+                            yaw, race.seekingArtifact(id))
                         + " · " + Math.round(target.distance(position)) + " bl";
                 }
             }
-            if (!guide.equals(hud.arenaGuide)) {
-                hud.arenaGuide = guide;
-                hud.update(false, new UICommandBuilder().set("#ArenaGuide.Text", guide));
-            }
+            if (status.equals(hud.raceStatus) && guide.equals(hud.arenaGuide)) continue;
+            hud.raceStatus = status;
+            hud.arenaGuide = guide;
+            hud.update(false, new UICommandBuilder().set("#RaceStatus.Text", status).set("#ArenaGuide.Text", guide));
         }
     }
 
-    static String directionToArena(double dx, double dy, double dz, float yaw) {
+    static String directionToTarget(double dx, double dy, double dz, float yaw, boolean artifact) {
         if (dx * dx + dz * dz < 1) {
+            if (artifact) {
+                if (dy >= 2) return "Artefato acima";
+                if (dy <= -2) return "Artefato abaixo";
+                return "Ponto de coleta";
+            }
             if (dy >= 2) return "Arena acima";
             if (dy <= -2) return "Arena abaixo";
             return "Centro da arena";

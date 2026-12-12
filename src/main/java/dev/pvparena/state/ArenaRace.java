@@ -135,10 +135,13 @@ public final class ArenaRace implements Resource<EntityStore> {
         return kind == Kind.HOLD ? 1.45 : 1.15;
     }
 
-    public Vector3d guideTarget(UUID player) {
+    public boolean seekingArtifact(UUID player) {
         var state = progress.get(player);
-        if (current == null || kind != Kind.RELAY || (state != null && state.carrying)) return center();
-        return relayPickup();
+        return current != null && kind == Kind.RELAY && (state == null || !state.carrying);
+    }
+
+    public Vector3d guideTarget(UUID player) {
+        return seekingArtifact(player) ? relayPickup() : center();
     }
 
     public String guideLabel(UUID player) {
@@ -165,8 +168,21 @@ public final class ArenaRace implements Resource<EntityStore> {
         if (current == null) {
             return waitingWithin == 0 ? "" : "Aguardando arena a até " + waitingWithin + " bl da média";
         }
+        return timedLabel(kind.label, current.x(), current.y(), current.z());
+    }
+
+    public String hudLabel(UUID player, Vector3dc target) {
+        if (current == null || kind != Kind.RELAY) return label();
+        return timedLabel(seekingArtifact(player) ? "Artefato" : "Arena", target);
+    }
+
+    private String timedLabel(String name, Vector3dc target) {
+        return timedLabel(name, (int) Math.floor(target.x()), (int) Math.floor(target.y()), (int) Math.floor(target.z()));
+    }
+
+    private String timedLabel(String name, int x, int y, int z) {
         int seconds = (int) Math.ceil(remaining);
-        return kind.label + "  " + current.x() + " / " + current.y() + " / " + current.z()
+        return name + "  " + x + " / " + y + " / " + z
             + "    |    " + seconds / 60 + ":" + (seconds % 60 < 10 ? "0" : "") + seconds % 60;
     }
 
@@ -214,9 +230,11 @@ public final class ArenaRace implements Resource<EntityStore> {
         String instruction = switch (kind) {
             case RACE -> "Aproxime-se do centro.";
             case HOLD -> "Acumule tempo na arena sem adversários dentro dela.";
-            case RELAY -> "Pegue o artefato no ponto indicado e volte ao centro. Meta: " + config.extras().relayStages() + ".";
+            case RELAY -> "Siga o placar até o artefato e depois entregue-o no centro da arena. Meta: "
+                + config.extras().relayStages() + ".";
         };
-        world.sendMessage(Message.raw(label() + " · " + instruction));
+        String announcement = kind == Kind.RELAY ? timedLabel(kind.label, relayPickup()) : label();
+        world.sendMessage(Message.raw(announcement + " · " + instruction));
         Hud.refresh(world);
         return true;
     }
@@ -477,7 +495,7 @@ public final class ArenaRace implements Resource<EntityStore> {
                 race.guideIn -= dt;
                 if (race.guideIn <= 0) {
                     race.guideIn = GUIDE_INTERVAL;
-                    Hud.refreshArenaGuide(world, store, race.center());
+                    Hud.refreshArenaGuide(world, store, race);
                 }
             }
         }
