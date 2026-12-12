@@ -104,6 +104,7 @@ public class PvPArenaPlugin extends JavaPlugin {
         this.getEntityStoreRegistry().registerSystem(new ArenaRace.Clock());
         this.getEntityStoreRegistry().registerSystem(new MatchBots.Clock());
         this.getEntityStoreRegistry().registerSystem(new MatchBots.Retaliation());
+        this.getEntityStoreRegistry().registerSystem(new MatchBots.PreserveOnUnload());
         getEntityStoreRegistry().registerSystem(new IslandHunters.Brain());
         getEntityStoreRegistry().registerSystem(new IslandHunters.FilterDamage());
         this.getEntityStoreRegistry().registerSystem(new dev.pvparena.world.IslandEncounters.Clock());

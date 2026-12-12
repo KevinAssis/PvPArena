@@ -1,5 +1,7 @@
 package dev.pvparena.world;
 
+import java.util.function.Consumer;
+
 import com.hypixel.hytale.codec.builder.BuilderCodec;
 import com.hypixel.hytale.protocol.InteractionType;
 import com.hypixel.hytale.server.core.Message;
@@ -27,20 +29,23 @@ public final class TransitCrystal extends SimpleInstantInteraction {
             if (!IslandMobility.available(store, ref) || IslandTerrainReset.isRunning(world)) return;
             var viewer = store.getComponent(ref, PlayerRef.getComponentType());
             if (viewer == null) return;
-            if (type == InteractionType.Primary) {
-                IslandMobility.launch(ref, store, world, text -> viewer.sendMessage(Message.raw(text)));
-                return;
-            }
             if (!(world.getChunkStore().getGenerator() instanceof IslandWorldGenerator islands)
-                || !islands.mobility().travel().enabled()) {
-                viewer.sendMessage(Message.raw("A viagem rápida está desligada neste mundo."));
+                || (!islands.mobility().launch() && !islands.mobility().travel().enabled())) {
+                viewer.sendMessage(Message.raw("As estações de travessia estão desligadas neste mundo."));
                 return;
             }
             var transform = store.getComponent(ref, TransformComponent.getComponentType());
             var player = store.getComponent(ref, Player.getComponentType());
             if (transform == null || player == null || player.getPageManager().getCustomPage() instanceof TransitPage) return;
-            if (IslandMobility.departure(world, islands, transform.getPosition(), text -> viewer.sendMessage(Message.raw(text))) != null) {
+            float yaw = Wayfinding.yaw(store, ref, transform);
+            Consumer<String> tell = text -> viewer.sendMessage(Message.raw(text));
+            if (IslandMobility.departure(world, islands, transform.getPosition(), yaw, tell) == null) return;
+            if (type == InteractionType.Primary) {
+                IslandMobility.launchFromStation(ref, store, islands, yaw, tell);
+            } else if (islands.mobility().travel().enabled()) {
                 player.getPageManager().openCustomPage(ref, store, new TransitPage(viewer));
+            } else {
+                tell.accept("A viagem rápida está desligada neste mundo.");
             }
         });
     }

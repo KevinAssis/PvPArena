@@ -72,6 +72,8 @@ final class BotEquipment {
     }
 
     record Detour(Vector3dc arena, double seconds, boolean urgent) {
+        static final Detour REARM = new Detour(null, 0, false);
+
         boolean allows(Vector3dc from, Vector3dc via, double actionSeconds) {
             if (arena == null) return true;
             // The straight-line estimate leaves room for routing, attack interruptions and the last approach.
@@ -114,12 +116,17 @@ final class BotEquipment {
 
     static boolean armed(Store<EntityStore> store, Ref<EntityStore> actor) {
         var held = InventoryComponent.getItemInHand(store, actor);
-        return !ItemStack.isEmpty(held) && isMelee(held.getItemId());
+        return usable(held) && isMelee(held.getItemId());
+    }
+
+    static boolean hasMelee(Store<EntityStore> store, Ref<EntityStore> actor) {
+        return armed(store, actor) || best(InventoryComponent.getCombined(store, actor,
+            InventoryComponent.HOTBAR_STORAGE_BACKPACK), BotEquipment::isMelee) >= 0;
     }
 
     static float attackDamage(Store<EntityStore> store, Ref<EntityStore> actor, int difficulty) {
         var held = InventoryComponent.getItemInHand(store, actor);
-        return 4 + difficulty + (ItemStack.isEmpty(held) || !isMelee(held.getItemId()) ? 0 : 7 + rank(held) * .65f);
+        return 4 + difficulty + (!usable(held) || !isMelee(held.getItemId()) ? 0 : 7 + rank(held) * .65f);
     }
 
     static Vector3dc lookForSupplies(World world, Store<EntityStore> store, Ref<EntityStore> actor, Vector3d position,
@@ -128,6 +135,16 @@ final class BotEquipment {
         store.ensureComponent(actor, InventoryComponent.Armor.getComponentType());
         if (gear.isEmpty()) refreshRecipes();
         equip(store, actor);
+        if (!hasMelee(store, actor)) {
+            detour = Detour.REARM;
+            if (task.plan != null && !isMelee(output(task.plan.recipe()))) {
+                task.plan = null;
+                task.clearCraft();
+                task.furnace = null;
+                task.expectedOutput = null;
+                task.reconsiderAt = now;
+            }
+        }
         if (task.furnace != null) {
             var target = visitProcessor(world, inventory, position, task, detour);
             if (target != null) return target;
@@ -332,7 +349,7 @@ final class BotEquipment {
                     && needsItem(store, actor, inventory, stack.getItemId(), mining, ranged) ? 8 : 0;
             var point = transform.getPosition();
             double distance = point.distanceSquared(position);
-            if (value == 0 && distance > 4) continue;
+            if (value == 0 && (!materials.isEmpty() || distance > 4)) continue;
             if (Math.abs(point.y - position.y) > 3 || !detour.allows(position, point, 0)) continue;
             double score = (value + 1) / (1 + Math.sqrt(distance));
             if (score > best) {
@@ -424,7 +441,9 @@ final class BotEquipment {
                             inventory.replaceItemStackInSlot(slot, tool, tool.withDurability(Math.max(0, tool.getDurability() - 1)));
                         }
                     } else {
-                        BlockHarvestUtils.performBlockBreak(actor, InventoryComponent.getItemInHand(store, actor), hit, section, store, chunkStore);
+                        // Use the native harvest path so caches and shrubs roll their configured drops.
+                        BlockHarvestUtils.performBlockDamage(actor, null, hit, null, null, null,
+                            false, 1.0f, 0, false, section, store, chunkStore);
                     }
                     return position;
                 }
@@ -701,30 +720,45 @@ final class BotEquipment {
 
     static void equip(Store<EntityStore> store, Ref<EntityStore> ref) {
         var hotbar = store.getComponent(ref, InventoryComponent.Hotbar.getComponentType());
-        if (hotbar == null) return;
+        if (hotbar == null || hotbar.getInventory().getCapacity() == 0) return;
         var storage = store.getComponent(ref, InventoryComponent.Storage.getComponentType());
+        var backpack = store.getComponent(ref, InventoryComponent.Backpack.getComponentType());
         var armor = store.getComponent(ref, InventoryComponent.Armor.getComponentType());
-        var sources = storage == null ? List.of(hotbar.getInventory())
-            : List.of(storage.getInventory(), hotbar.getInventory());
+        var bar = hotbar.getInventory();
+        var sources = new ArrayList<ItemContainer>(3);
+        sources.add(bar);
+        if (storage != null) sources.add(storage.getInventory());
+        if (backpack != null) sources.add(backpack.getInventory());
+        ItemContainer weaponSource = bar;
+        short activeSlot = hotbar.getActiveSlot();
+        short weaponSlot = activeSlot;
+        int level = armed(store, ref) ? rank(InventoryComponent.getItemInHand(store, ref)) : -1;
+        for (var source : sources) {
+            short slot = best(source, BotEquipment::isMelee);
+            if (slot < 0 || rank(source.getItemStack(slot)) <= level) continue;
+            weaponSource = source;
+            weaponSlot = slot;
+            level = rank(source.getItemStack(slot));
+        }
+        if (weaponSource != bar) {
+            short destination = activeSlot >= 0 ? activeSlot : 0;
+            for (short slot = 0; slot < bar.getCapacity(); slot++) {
+                if (ItemStack.isEmpty(bar.getItemStack(slot))) {
+                    destination = slot;
+                    break;
+                }
+            }
+            if (weaponSource.swapItems(weaponSlot, bar, destination, (short) 1).succeeded()) weaponSlot = destination;
+            else weaponSlot = activeSlot;
+        }
+        if (weaponSlot >= 0 && weaponSlot != activeSlot) hotbar.setActiveSlot((byte) weaponSlot, ref, store);
+        if (armor == null) return;
         for (var source : sources) {
             for (short slot = 0; slot < source.getCapacity(); slot++) {
                 var stack = source.getItemStack(slot);
-                if (ItemStack.isEmpty(stack) || !improves(store, ref, stack)) continue;
-                if (stack.getItem().getArmor() != null) {
-                    short armorSlot = (short) stack.getItem().getArmor().getArmorSlot().ordinal();
-                    var equipped = armor.getInventory().getItemStack(armorSlot);
-                    if (ItemStack.isEmpty(equipped)) {
-                        source.moveItemStackFromSlotToSlot(slot, 1, armor.getInventory(), armorSlot);
-                    } else if (source.canAddItemStack(equipped)) {
-                        source.removeItemStackFromSlot(slot, 1);
-                        armor.getInventory().setItemStackForSlot(armorSlot, stack.withQuantity(1));
-                        source.addItemStack(equipped);
-                    }
-                } else if (source == hotbar.getInventory()) {
-                    hotbar.setActiveSlot((byte) slot, ref, store);
-                } else {
-                    source.moveItemStackFromSlot(slot, 1, hotbar.getInventory());
-                }
+                if (!usable(stack) || stack.getItem().getArmor() == null || !improves(store, ref, stack)) continue;
+                short armorSlot = (short) stack.getItem().getArmor().getArmorSlot().ordinal();
+                source.swapItems(slot, armor.getInventory(), armorSlot, (short) 1);
             }
         }
     }
@@ -736,11 +770,11 @@ final class BotEquipment {
             return worn != null && rank(stack) > rank(worn.getInventory().getItemStack((short) armor.getArmorSlot().ordinal()));
         }
         var held = InventoryComponent.getItemInHand(store, ref);
-        return isMelee(stack.getItemId()) && (ItemStack.isEmpty(held) || !isMelee(held.getItemId()) || rank(stack) > rank(held));
+        return isMelee(stack.getItemId()) && (!usable(held) || !isMelee(held.getItemId()) || rank(stack) > rank(held));
     }
 
     private static int rank(ItemStack stack) {
-        if (ItemStack.isEmpty(stack) || !isGear(stack.getItemId())) return -1;
+        if (!usable(stack) || !isGear(stack.getItemId())) return -1;
         return Math.max(0, stack.getItem().getItemLevel());
     }
 
@@ -750,13 +784,16 @@ final class BotEquipment {
 
     static boolean isBow(String id) { return id.startsWith("Weapon_Shortbow_"); }
 
+    private static boolean usable(ItemStack stack) {
+        return !ItemStack.isEmpty(stack) && (stack.getMaxDurability() == 0 || stack.getDurability() > 0);
+    }
+
     static short best(ItemContainer container, java.util.function.Predicate<String> filter) {
         short best = -1;
         int level = -1;
         for (short slot = 0; slot < container.getCapacity(); slot++) {
             var stack = container.getItemStack(slot);
-            if (!ItemStack.isEmpty(stack) && (stack.getMaxDurability() == 0 || stack.getDurability() > 0)
-                && filter.test(stack.getItemId()) && stack.getItem().getItemLevel() > level) {
+            if (usable(stack) && filter.test(stack.getItemId()) && stack.getItem().getItemLevel() > level) {
                 best = slot;
                 level = stack.getItem().getItemLevel();
             }

@@ -261,7 +261,10 @@ public final class IslandWorldProvider implements IWorldGenProvider {
         NativeTrees prefabs = null;
         if (nativeTrees && treeFrequency > 0) {
             try {
-                prefabs = NativeTrees.load();
+                int freeHeight = ChunkUtil.HEIGHT - maxSurfaceY;
+                if (layers > 1) freeHeight = Math.min(freeHeight, (maxSurfaceY - minSurfaceY + 1) / layers - thickness);
+                int decorations = (shapeVariation > 0 ? 3 : 0) + (rockFrequency > 0 ? 4 : 0);
+                prefabs = NativeTrees.load(freeHeight - decorations - 2);
             } catch (RuntimeException failure) {
                 throw new WorldGenLoadException("PvPIslands: " + failure.getMessage());
             }
