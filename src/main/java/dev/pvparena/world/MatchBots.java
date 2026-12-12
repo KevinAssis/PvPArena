@@ -299,7 +299,10 @@ public final class MatchBots implements Resource<EntityStore> {
             return;
         }
         bot.ref = result.left();
-        if (!bot.hasSpawned) IslandSpawns.giveLoadout(store, bot.ref);
+        if (!bot.hasSpawned) {
+            IslandSpawns.giveLoadout(store, bot.ref);
+            BotEquipment.equip(store, bot.ref);
+        }
         bot.hasSpawned = true;
         bot.hitAt = time + CombatCadence.interval(1, config.extras().botCombatSpeedPercent());
         bot.rangedUntil = time;
