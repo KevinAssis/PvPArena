@@ -1,7 +1,7 @@
 {
   "Group": "PvPArena",
   "Name": "PvPArena",
-  "Version": "0.0.5",
+  "Version": "0.0.6",
   "Description": "PvP matches, configurable floating islands, and AI competitors for Hytale.",
   "Authors": [
     {

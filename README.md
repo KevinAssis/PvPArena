@@ -1,6 +1,20 @@
 # PvPArena
 
-[English](#english) · [Português do Brasil](#português-do-brasil)
+[English](#english) · [Português do Brasil](#português-do-brasil) · [Screenshots / Capturas](#screenshots--capturas)
+
+![Floating islands linked by wooden bridges, with elevated mazes supported by stone pillars](docs/screenshots/floating-islands.webp)
+
+## Screenshots / Capturas
+
+Screenshots from a local Hytale 0.8.1 session with six AI competitors. Click an image to view it at full size.
+
+Capturas de uma sessão local no Hytale 0.8.1 com seis bots competidores. Clique em uma imagem para vê-la em tamanho maior.
+
+| Arena objective and live standings / Objetivo de arena e placar ao vivo | Island map and route markers / Mapa das ilhas e pontos de travessia |
+| --- | --- |
+| [![Arena race with a countdown and AI competitors in the HUD](docs/screenshots/arena-round.webp)](docs/screenshots/arena-round.webp) | [![Map with bridges, workshops, travel stations and an arena objective](docs/screenshots/world-map.webp)](docs/screenshots/world-map.webp) |
+| **AI and profile settings / Configuração dos bots e perfis** | **Match results / Resultado da partida** |
+| [![Advanced settings for bot count, difficulty and abilities with JSON profile controls](docs/screenshots/bot-settings.webp)](docs/screenshots/bot-settings.webp) | [![Final standings after two arena rounds with points scored by three bots](docs/screenshots/match-results.webp)](docs/screenshots/match-results.webp) |
 
 ## English
 
@@ -10,7 +24,7 @@ PvPArena is a server-side PvP mod for Hytale. A match starts with players spread
 
 - **Matches and scoring.** Play individually or in teams. Win through kills, arena points or both. Arena rounds can be races to a destination, contests to hold an arena, or relays that involve collecting and delivering an artifact. The HUD shows standings, arena direction and timers. Players can review score history and vote to end a match.
 - **Combat rules.** Choose which kills and deaths count. Configure health and damage bonuses and penalties per event or by total score, with optional negative scores. Crafting workshops have protected zones. Participants start with a wooden hatchet and one pair of crude daggers by default. The starting kit is configurable, including a crude sword and wooden shield option. Starting and respawn distances and the maximum distance to a selected arena are independently configurable.
-- **AI competitors.** Player bots appear on the scoreboard, join teams, gather resources, mine, craft and smelt equipment. They can use bows, hookshots, gliders and short bridge repairs when enabled. They interrupt crafting when attacked, compare equipment and health, and try to fight their way out of a stalled retreat. Set their number, difficulty and aggression. Stat and combat-speed modifiers are optional.
+- **AI competitors.** Player bots appear on the scoreboard, join teams, gather resources, mine, craft and smelt equipment. They can use bows, hookshots, gliders and short bridge repairs when enabled. They interrupt crafting when attacked, compare equipment and health, and try to fight their way out of a stalled retreat. Set their number, difficulty and aggression. Stat and combat-speed modifiers are optional. Player bots equip the selected starting weapon on their first spawn. Humans and bots receive the kit once per match.
 - **Wildlife and encounters.** Hunters are wandering creatures with configurable equipment, health, damage and combat speed. Choose whether they pursue human players only or also player bots. The world can also generate other wildlife, hunting contracts, arena guardians with shared rewards and scrap merchants.
 - **World generation and travel.** Configure island shapes, layers, biomes, bridges, caves, ores, sky mazes, support pillars, workshops, vegetation, water, lava and loot. Hookshot anchors along bridges and island edges, launch pads, gliders and a crystal-based transit network connect destinations. The map can show discovered arenas, workshops and stations.
 
@@ -59,7 +73,7 @@ PvPArena é um mod de servidor para partidas PvP no Hytale. A partida começa co
 
 - **Partidas e placar.** Jogue individualmente ou por times. Vença por abates, pontos de arena ou pela soma dos dois. As rodadas podem ser corridas até uma arena, disputas pelo domínio da área ou revezamentos com coleta e entrega de artefato. O HUD mostra placar, direção da arena e cronômetro. Há histórico de pontos e votação para encerrar a partida.
 - **Regras de combate.** Escolha quais abates e mortes contam. Configure bônus e penalidades de vida e dano por evento ou pelo total do placar, com pontuação negativa opcional. As oficinas têm áreas protegidas. Por padrão, cada participante começa com um machado de madeira e um par de adagas rudimentares. O kit inicial é configurável e pode trazer espada rudimentar e escudo de madeira. Ajuste separadamente as distâncias de nascimento, renascimento e escolha de arena.
-- **Bots competidores.** Os bots jogadores entram no placar e nos times. Recolhem recursos, mineram, fabricam equipamento e usam fornalhas. Podem usar arcos, ganchos, planadores e reparar vãos curtos de pontes. Interrompem a fabricação quando atacados, avaliam equipamento e vida e tentam abrir passagem quando o recuo trava. Ajuste quantidade, dificuldade e agressividade. Modificadores de atributos e cadência de combate são opcionais.
+- **Bots competidores.** Os bots jogadores entram no placar e nos times. Recolhem recursos, mineram, fabricam equipamento e usam fornalhas. Podem usar arcos, ganchos, planadores e reparar vãos curtos de pontes. Interrompem a fabricação quando atacados, avaliam equipamento e vida e tentam abrir passagem quando o recuo trava. Ajuste quantidade, dificuldade e agressividade. Modificadores de atributos e cadência de combate são opcionais. Os bots já nascem empunhando a arma selecionada para o kit inicial. Humanos e bots recebem o kit uma única vez por partida.
 - **Fauna e encontros.** Caçadores são criaturas errantes com equipamento, vida, dano e cadência configuráveis. Podem perseguir só humanos ou também bots jogadores. O mundo também pode gerar fauna, contratos de caça, guardiões de arena com saque compartilhado e mercadores de sucata.
 - **Geração e travessia.** Configure forma das ilhas, camadas, biomas, pontes, cavernas, minérios, labirintos elevados, pilares, oficinas, vegetação, água, lava e saque. Âncoras de gancho em pontes e bordas de ilhas, estações de impulso, planadores e um cristal de travessia conectam locais. O mapa pode mostrar arenas, oficinas e estações descobertas.
 

@@ -701,10 +701,12 @@ final class BotEquipment {
 
     static void equip(Store<EntityStore> store, Ref<EntityStore> ref) {
         var hotbar = store.getComponent(ref, InventoryComponent.Hotbar.getComponentType());
+        if (hotbar == null) return;
         var storage = store.getComponent(ref, InventoryComponent.Storage.getComponentType());
         var armor = store.getComponent(ref, InventoryComponent.Armor.getComponentType());
-        if (hotbar == null || storage == null || armor == null) return;
-        for (var source : List.of(storage.getInventory(), hotbar.getInventory())) {
+        var sources = storage == null ? List.of(hotbar.getInventory())
+            : List.of(storage.getInventory(), hotbar.getInventory());
+        for (var source : sources) {
             for (short slot = 0; slot < source.getCapacity(); slot++) {
                 var stack = source.getItemStack(slot);
                 if (ItemStack.isEmpty(stack) || !improves(store, ref, stack)) continue;
