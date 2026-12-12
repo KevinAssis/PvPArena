@@ -1,0 +1,65 @@
+Group #ScoreboardHud {
+    Anchor: (Top: 150, Right: 20, Width: 336, Height: 70);
+    LayoutMode: Top;
+    Background: #141c26(0.85);
+    Padding: (Full: 8);
+
+    // Título
+    Label #Title {
+        Anchor: (Height: 26);
+        Text: "PvP";
+        Style: (FontSize: 16, TextColor: #FFD700, RenderBold: true, HorizontalAlignment: Center);
+    }
+
+    Label #RaceStatus {
+        Anchor: (Height: 0);
+        Text: "";
+        Style: LabelStyle(FontSize: 12, TextColor: #AAAAAA, RenderBold: true, HorizontalAlignment: Center, VerticalAlignment: Center);
+    }
+
+    Label #ArenaGuide {
+        Anchor: (Height: 0);
+        Visible: false;
+        Text: "";
+        Style: (
+            FontSize: 14,
+            TextColor: #F7D77C,
+            RenderBold: true,
+            HorizontalAlignment: Center,
+            VerticalAlignment: Center
+        );
+    }
+
+    // Cabeçalho da tabela
+    Group #HeaderRow {
+        Anchor: (Left: 0, Right: 0, Height: 24);
+        LayoutMode: Left;
+        Background: #FFFFFF(0.08);
+        Label {
+            Anchor: (Left: 10, Width: 112);
+            Text: "Jogador";
+            Style: LabelStyle(FontSize: 12, TextColor: #AAAAAA, RenderBold: true, VerticalAlignment: Center);
+        }
+        Label {
+            Anchor: (Width: 64);
+            Text: "Total";
+            Style: LabelStyle(FontSize: 12, TextColor: #AAAAAA, RenderBold: true, HorizontalAlignment: Center, VerticalAlignment: Center);
+        }
+        Label {
+            Anchor: (Width: 68);
+            Text: "Vida";
+            Style: LabelStyle(FontSize: 12, TextColor: #AAAAAA, RenderBold: true, HorizontalAlignment: Center, VerticalAlignment: Center);
+        }
+        Label {
+            Anchor: (Width: 62);
+            Text: "Dano";
+            Style: LabelStyle(FontSize: 12, TextColor: #AAAAAA, RenderBold: true, HorizontalAlignment: Center, VerticalAlignment: Center);
+        }
+    }
+
+    // Container da lista de jogadores - o código Java adiciona linhas aqui dinamicamente
+    Group #PlayerList {
+        LayoutMode: Top;
+        Anchor: (Top: 4);
+    }
+}

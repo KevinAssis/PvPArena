@@ -1,0 +1,80 @@
+$C = "Common.ui";
+
+@TitleStyle = LabelStyle(
+    FontSize: 24,
+    TextColor: #FFD700,
+    RenderBold: true,
+    HorizontalAlignment: Center,
+    VerticalAlignment: Center
+);
+
+@WinnerStyle = LabelStyle(
+    FontSize: 20,
+    TextColor: #FFFFFF,
+    RenderBold: true,
+    HorizontalAlignment: Center,
+    VerticalAlignment: Center
+);
+
+@TriggerStyle = LabelStyle(
+    FontSize: 13,
+    TextColor: #AAAAAA,
+    HorizontalAlignment: Center,
+    VerticalAlignment: Center
+);
+
+$C.@PageOverlay {
+    LayoutMode: Middle;
+
+    $C.@DecoratedContainer #EndGame {
+        Anchor: (Width: 520, Height: 430);
+
+        Label #GameTitle {
+            Anchor: (Height: 32, Top: 20, Left: 0, Right: 0);
+            Text: "Fim de Jogo";
+            Style: @TitleStyle;
+        }
+
+        Label #WinnerLabel {
+            Anchor: (Height: 28, Top: 62, Left: 0, Right: 0);
+            Text: "";
+            Style: @WinnerStyle;
+        }
+
+        Label #TriggerLabel {
+            Anchor: (Height: 18, Top: 95, Left: 0, Right: 0);
+            Text: "";
+            Style: @TriggerStyle;
+        }
+
+        Group {
+            LayoutMode: Left;
+            Anchor: (Top: 125, Left: 96, Height: 22);
+            Label {
+                Anchor: (Left: 10, Width: 112);
+                Text: "Jogador";
+                Style: (FontSize: 13, TextColor: #AAAAAA, VerticalAlignment: Center);
+            }
+            Label {
+                Anchor: (Width: 64);
+                Text: "Total";
+                Style: (FontSize: 13, TextColor: #AAAAAA, HorizontalAlignment: Center, VerticalAlignment: Center);
+            }
+            Label {
+                Anchor: (Width: 68);
+                Text: "Vida";
+                Style: (FontSize: 13, TextColor: #AAAAAA, HorizontalAlignment: Center, VerticalAlignment: Center);
+            }
+            Label {
+                Anchor: (Width: 62);
+                Text: "Dano";
+                Style: (FontSize: 13, TextColor: #AAAAAA, HorizontalAlignment: Center, VerticalAlignment: Center);
+            }
+        }
+
+        Group #StandingsList {
+            LayoutMode: Top;
+            Anchor: (Top: 151, Left: 96, Width: 330, Height: 280);
+        }
+    }
+}

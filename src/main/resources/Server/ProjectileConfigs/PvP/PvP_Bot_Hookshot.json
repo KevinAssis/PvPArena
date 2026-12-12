@@ -1,0 +1,46 @@
+{
+  "Parent": "Projectile_Config_Hookshot",
+  "Interactions": {
+    "ProjectileSpawn": {
+      "Interactions": [
+        {
+          "Type": "Simple",
+          "RunTime": 0.5,
+          "Next": {
+            "Type": "RemoveEntity",
+            "Entity": "User"
+          }
+        }
+      ]
+    },
+    "ProjectileMiss": {
+      "Rules": {
+        "Interrupting": [
+          "ProjectileSpawn"
+        ]
+      },
+      "Interactions": [
+        {
+          "Type": "PvPBotHookImpact"
+        },
+        {
+          "Type": "RemoveEntity",
+          "Entity": "User"
+        }
+      ]
+    },
+    "ProjectileHit": {
+      "Rules": {
+        "Interrupting": [
+          "ProjectileSpawn"
+        ]
+      },
+      "Interactions": [
+        {
+          "Type": "RemoveEntity",
+          "Entity": "User"
+        }
+      ]
+    }
+  }
+}

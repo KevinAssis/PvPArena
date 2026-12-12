@@ -1,0 +1,115 @@
+$C = "Common.ui";
+
+@EditorLabel = LabelStyle(FontSize: 14, TextColor: #DEE8F4, VerticalAlignment: Center);
+
+$C.@PageOverlay {
+    LayoutMode: Middle;
+    $C.@DecoratedContainer {
+        Anchor: (Width: 1140, Height: 720);
+        Label #Title {
+            Anchor: (Top: 15, Left: 26, Height: 33);
+            Text: "Configuração do PvP";
+            Style: LabelStyle(FontSize: 24, TextColor: #F2D188, RenderBold: true);
+        }
+        Group #Tabs {
+            Anchor: (Top: 54, Left: 26, Width: 1088, Height: 31);
+            LayoutMode: Left;
+        }
+        Label #Heading {
+            Anchor: (Top: 101, Left: 26, Height: 24);
+            Style: LabelStyle(FontSize: 18, TextColor: #F2D188, RenderBold: true);
+        }
+        Label #SectionHelp {
+            Anchor: (Top: 130, Left: 26, Width: 1088, Height: 20);
+            Style: LabelStyle(FontSize: 14, TextColor: #9EB2CB);
+        }
+        Group {
+            Anchor: (Top: 160, Left: 26, Width: 1088, Height: 31);
+            LayoutMode: Left;
+            $C.@SmallSecondaryTextButton #Previous {
+                @Anchor = (Width: 85);
+                @Text = "Anterior";
+            }
+            $C.@SmallSecondaryTextButton #Next {
+                @Anchor = (Width: 85, Left: 4);
+                @Text = "Próximo";
+            }
+            Label #Index {
+                Anchor: (Width: 134, Left: 12);
+                Style: @EditorLabel;
+            }
+            $C.@SmallSecondaryTextButton #Add {
+                @Anchor = (Width: 102);
+                @Text = "Adicionar";
+            }
+            $C.@SmallSecondaryTextButton #Remove {
+                @Anchor = (Width: 102, Left: 4);
+                @Text = "Remover";
+            }
+            $C.@TextField #Search {
+                Anchor: (Width: 252, Height: 28, Left: 12);
+                PlaceholderText: "Filtrar IDs por nome";
+            }
+            $C.@SmallSecondaryTextButton #Filter {
+                @Anchor = (Width: 90, Left: 5);
+                @Text = "Filtrar";
+            }
+        }
+        Group #Fields {
+            Anchor: (Top: 204, Left: 26, Width: 1088, Height: 355);
+            LayoutMode: Top;
+        }
+        Label #Status {
+            Anchor: (Top: 568, Left: 26, Width: 1088, Height: 27);
+            Style: @EditorLabel;
+        }
+        Group #Profiles {
+            Anchor: (Top: 608, Left: 26, Width: 1088, Height: 34);
+            LayoutMode: Left;
+            Label {
+                Anchor: (Width: 78);
+                Text: "Perfil";
+                Style: @EditorLabel;
+            }
+            $C.@TextField #ProfileName {
+                Anchor: (Width: 218, Height: 28);
+                PlaceholderText: "Nome do perfil";
+                MaxLength: 32;
+            }
+            $C.@SmallSecondaryTextButton #Export {
+                @Anchor = (Width: 145, Left: 7);
+                @Text = "Exportar JSON";
+            }
+            $C.@SmallSecondaryTextButton #Import {
+                @Anchor = (Width: 145, Left: 7);
+                @Text = "Importar JSON";
+            }
+            $C.@SmallSecondaryTextButton #Overwrite {
+                @Anchor = (Width: 170, Left: 7);
+                @Text = "Sobrescrever";
+                Visible: false;
+            }
+            $C.@SmallSecondaryTextButton #CancelOverwrite {
+                @Anchor = (Width: 100, Left: 7);
+                @Text = "Cancelar";
+                Visible: false;
+            }
+        }
+        Group {
+            Anchor: (Left: 26, Bottom: 16, Width: 1088, Height: 38);
+            LayoutMode: Left;
+            $C.@SmallSecondaryTextButton #Save {
+                @Anchor = (Width: 170);
+                @Text = "Salvar alterações";
+            }
+            $C.@SmallSecondaryTextButton #Preview {
+                @Anchor = (Width: 150, Left: 8);
+                @Text = "Prévia da seed";
+            }
+            $C.@SmallTertiaryTextButton #Back {
+                @Anchor = (Width: 110, Left: 8);
+                @Text = "Voltar";
+            }
+        }
+    }
+}

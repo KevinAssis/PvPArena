@@ -1,0 +1,35 @@
+{
+  "Parent": "Deco_Pot_Clay_Broken",
+  "BlockType": {
+    "Material": "Solid",
+    "DrawType": "Model",
+    "Opacity": "Transparent",
+    "CustomModel": "Blocks/Decorative_Sets/Village/Pot_Broken.blockymodel",
+    "CustomModelTexture": [
+      {
+        "Texture": "Blocks/Decorative_Sets/Village/Pot_Texture.png",
+        "Weight": 1
+      }
+    ],
+    "RandomRotation": "YawStep1",
+    "Gathering": {
+      "Soft": {
+        "DropList": "PvP_Maze_Loot"
+      }
+    },
+    "HitboxType": "Rubble",
+    "Support": {
+      "Down": [
+        {
+          "FaceType": "Full"
+        }
+      ]
+    },
+    "BlockParticleSetId": "Stone",
+    "ParticleColor": "#864c36",
+    "BlockSoundSetId": "Clay_Pot_Small",
+    "PhysicalMaterialId": "Stone",
+    "TextureComputedColor": "#4A271C"
+  },
+  "Icon": "Icons/ItemsGenerated/Container_Pot_Clay_Broken.png"
+}

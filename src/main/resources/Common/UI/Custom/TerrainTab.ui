@@ -1,0 +1,11 @@
+$C = "Common.ui";
+
+Group {
+    Anchor: (Width: 90);
+    LayoutMode: Middle;
+
+    $C.@SmallSecondaryTextButton #Tab {
+        @Anchor = (Width: 88);
+        @Text = "";
+    }
+}

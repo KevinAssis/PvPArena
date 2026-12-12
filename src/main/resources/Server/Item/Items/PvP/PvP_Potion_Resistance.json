@@ -1,0 +1,51 @@
+{
+  "Quality": "Uncommon",
+  "Icon": "Icons/ItemsGenerated/Potion_Signature_Small.png",
+  "IconProperties": {
+    "Scale": 0.8,
+    "Rotation": [
+      22.5,
+      45,
+      22.5
+    ],
+    "Translation": [
+      0,
+      -10
+    ]
+  },
+  "BlockType": {
+    "CustomModel": "Items/Consumables/Potions/Potion_Small.blockymodel",
+    "CustomModelTexture": [
+      {
+        "Texture": "Items/Consumables/Potions/Potion_Textures/Cyan.png",
+        "Weight": 1
+      }
+    ],
+    "BlockParticleSetId": "GlassSmall",
+    "ParticleColor": "#4efaff",
+    "Light": {
+      "Color": "#255"
+    },
+    "TextureComputedColor": "#9BCDCF"
+  },
+  "Parent": "Potion_Template",
+  "TranslationProperties": {
+    "Name": "server.items.PvP_Potion_Resistance.name",
+    "Description": "server.items.PvP_Potion_Resistance.description"
+  },
+  "Interactions": {
+    "Primary": "Block_Primary",
+    "Secondary": "Root_Secondary_Consume_Potion"
+  },
+  "InteractionVars": {
+    "Effect": {
+      "Interactions": [
+        {
+          "Type": "ApplyEffect",
+          "EffectId": "PvP_Potion_Resistance"
+        }
+      ]
+    }
+  },
+  "DropOnDeath": true
+}

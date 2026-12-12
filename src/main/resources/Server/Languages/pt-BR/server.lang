@@ -1,0 +1,21 @@
+items.PvP_Fruit_Bush.name = Arbusto de frutas silvestres
+items.PvP_Fruit_Bush.description = Quebre o arbusto para colher suas frutas.
+items.PvP_Potion_Speed.name = Poção de velocidade
+items.PvP_Potion_Speed.description = Aumenta a velocidade de movimento em 20% por 15 segundos.
+items.PvP_Potion_Resistance.name = Poção de resistência física
+items.PvP_Potion_Resistance.description = Reduz em 20% o dano físico recebido por 15 segundos.
+items.PvP_Transit_Pad.name = Estação de travessia
+items.PvP_Transit_Pad.description = Sobre a estação, equipe o cristal de travessia.
+pvp.stationMarker = Estação de travessia (Y {height})
+pvp.arenaMarker = Arena atual do PvP
+items.PvP_Transit_Crystal.name = Cristal de travessia
+items.PvP_Transit_Crystal.description = Sobre a estação branca, clique com o botão esquerdo para impulso ou com o direito para escolher uma rota.
+pvp.discoveredArena = Arena de combate (Y {height})
+pvp.workshopMarker = {bench} (Y {height})
+items.PvP_Field_Guidepost.name = Placa de orientação
+pvp.readFieldGuide = Ler o guia das ilhas
+
+pvp.bot = Bot
+pvp.merchant = Mercador de sucata
+
+pvp.hunter = Caçador das Ilhas

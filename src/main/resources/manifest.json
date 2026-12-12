@@ -1,0 +1,21 @@
+{
+  "Group": "PvPArena",
+  "Name": "PvPArena",
+  "Version": "0.0.5",
+  "Description": "PvP matches, configurable floating islands, and AI competitors for Hytale.",
+  "Authors": [
+    {
+      "Name": "KevinAssis"
+    }
+  ],
+  "Website": "https://github.com/KevinAssis/PvPArena",
+  "DisabledByDefault": false,
+  "IncludesAssetPack": true,
+  "Dependencies": {
+    "Hytale:AssetModule": "*",
+    "Hytale:NPC": "*"
+  },
+  "OptionalDependencies": {},
+  "ServerVersion": ">=0.8.0 <0.9.0",
+  "Main": "dev.pvparena.PvPArenaPlugin"
+}

@@ -1,0 +1,26 @@
+{
+  "Name": "PvP_Islands_Woodland",
+  "Terrain": {
+    "Type": "DAOTerrain",
+    "Density": {
+      "Type": "Constant",
+      "Value": -1
+    }
+  },
+  "MaterialProvider": {
+    "Type": "Constant",
+    "Material": {
+      "Solid": "Soil_Needles",
+      "SolidBottomUp": false
+    }
+  },
+  "Props": [],
+  "EnvironmentProvider": {
+    "Type": "Constant",
+    "Environment": "Env_PvP_Islands_Woodland"
+  },
+  "TintProvider": {
+    "Type": "Constant",
+    "Color": "#527E54"
+  }
+}

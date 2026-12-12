@@ -1,0 +1,8 @@
+Group {
+    Anchor: (Height: 24);
+
+    Label #Line {
+        Anchor: (Height: 24, Left: 0);
+        Style: LabelStyle(FontSize: 14, TextColor: #E3EBF7, VerticalAlignment: Center);
+    }
+}

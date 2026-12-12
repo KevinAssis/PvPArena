@@ -1,0 +1,156 @@
+package dev.pvparena.ui;
+
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
+
+import javax.annotation.Nonnull;
+
+import org.joml.Vector3dc;
+
+import com.hypixel.hytale.component.Store;
+import com.hypixel.hytale.server.core.entity.entities.player.hud.CustomUIHud;
+import com.hypixel.hytale.server.core.modules.entity.component.HeadRotation;
+import com.hypixel.hytale.server.core.modules.entity.component.TransformComponent;
+import com.hypixel.hytale.server.core.ui.Anchor;
+import com.hypixel.hytale.server.core.ui.Value;
+import com.hypixel.hytale.server.core.ui.builder.UICommandBuilder;
+import com.hypixel.hytale.server.core.universe.PlayerRef;
+import com.hypixel.hytale.server.core.universe.world.World;
+import com.hypixel.hytale.server.core.universe.world.storage.EntityStore;
+
+import dev.pvparena.state.ArenaRace;
+import dev.pvparena.state.GameManager;
+import dev.pvparena.state.GameManager.ScoreEntry;
+
+public class Hud extends CustomUIHud {
+    private static final String SCOREBOARD = layout("Hud.ui");
+    private static final String SCORE_ROW = layout("PlayerRow.ui");
+
+    private static String layout(String file) {
+        // A HUD can be sent during join, before the client activates downloaded UI documents.
+        try (var input = Hud.class.getResourceAsStream("/Common/UI/Custom/" + file)) {
+            if (input == null) throw new IllegalStateException("Layout PvP ausente: " + file);
+            return new String(input.readAllBytes(), java.nio.charset.StandardCharsets.UTF_8);
+        } catch (java.io.IOException failure) {
+            throw new java.io.UncheckedIOException(failure);
+        }
+    }
+    private static final int MAX_HUD_ROWS = 14;
+    private static final String LAYER = "dev.killnerdado.Hud";
+    private static final Map<UUID, Hud> INSTANCES = new ConcurrentHashMap<>();
+    private static final String[] DIRECTIONS = {
+        "↑ Em frente", "↗ Frente à direita", "→ À direita", "↘ Atrás à direita",
+        "↓ Atrás", "↙ Atrás à esquerda", "← À esquerda", "↖ Frente à esquerda"
+    };
+
+    private String arenaGuide = "";
+
+    public Hud(@Nonnull PlayerRef player) {
+        super(player, LAYER);
+        INSTANCES.put(player.getUuid(), this);
+    }
+
+    @Override
+    protected void build(@Nonnull UICommandBuilder builder) {
+        arenaGuide = "";
+        builder.appendInline(null, SCOREBOARD);
+    }
+
+    public static void forget(UUID playerId) {
+        INSTANCES.remove(playerId);
+    }
+
+    public static void refresh(World world) {
+        Store<EntityStore> store = world.getEntityStore().getStore();
+        List<ScoreEntry> rows = GameManager.getStandings(world, store, GameManager.getConfig(store));
+        UICommandBuilder builder = new UICommandBuilder().clear("#PlayerList");
+        Anchor panel = new Anchor();
+        panel.setTop(Value.of(150));
+        panel.setRight(Value.of(20));
+        ArenaRace arena = ArenaRace.get(store);
+        String race = arena.label();
+        var center = arena.center();
+        int raceHeight = race.isEmpty() ? 0 : 22;
+        int guideHeight = center == null ? 0 : 22;
+        panel.setWidth(Value.of(336));
+        panel.setHeight(Value.of(70 + Math.min(rows.size(), MAX_HUD_ROWS) * 22 + raceHeight + guideHeight));
+        Anchor raceRow = new Anchor();
+        raceRow.setHeight(Value.of(raceHeight));
+        Anchor guideRow = new Anchor();
+        guideRow.setHeight(Value.of(guideHeight));
+        builder.setObject("#RaceStatus.Anchor", raceRow);
+        builder.set("#RaceStatus.Text", race);
+        builder.setObject("#ArenaGuide.Anchor", guideRow);
+        builder.set("#ArenaGuide.Visible", center != null);
+        builder.setObject("#ScoreboardHud.Anchor", panel);
+        appendRows(builder, "#PlayerList", rows, MAX_HUD_ROWS);
+        for (PlayerRef player : world.getPlayerRefs()) {
+            Hud hud = INSTANCES.get(player.getUuid());
+            if (hud != null) {
+                hud.update(false, builder);
+            }
+        }
+        refreshArenaGuide(world, store, center);
+    }
+
+    public static void refreshArenaGuide(World world, Store<EntityStore> store, Vector3dc center) {
+        for (PlayerRef player : world.getPlayerRefs()) {
+            Hud hud = INSTANCES.get(player.getUuid());
+            var ref = player.getReference();
+            if (hud == null || ref == null || !ref.isValid() || ref.getStore() != store) continue;
+
+            String guide = "";
+            if (center != null) {
+                var race = ArenaRace.get(store);
+                var target = race.guideTarget(player.getUuid());
+                var transform = store.getComponent(ref, TransformComponent.getComponentType());
+                var head = store.getComponent(ref, HeadRotation.getComponentType());
+                if (transform != null) {
+                    var position = transform.getPosition();
+                    float yaw = head == null ? transform.getRotation().yaw() : head.getRotation().yaw();
+                    guide = race.guideLabel(player.getUuid())
+                        + directionToArena(target.x() - position.x(), target.y() - position.y(), target.z() - position.z(), yaw)
+                        + " · " + Math.round(target.distance(position)) + " bl";
+                }
+            }
+            if (!guide.equals(hud.arenaGuide)) {
+                hud.arenaGuide = guide;
+                hud.update(false, new UICommandBuilder().set("#ArenaGuide.Text", guide));
+            }
+        }
+    }
+
+    static String directionToArena(double dx, double dy, double dz, float yaw) {
+        if (dx * dx + dz * dz < 1) {
+            if (dy >= 2) return "Arena acima";
+            if (dy <= -2) return "Arena abaixo";
+            return "Centro da arena";
+        }
+        if (!Float.isFinite(yaw)) return "";
+
+        // Hytale uses -Z as forward at yaw zero and turns toward -X as yaw increases.
+        double angle = Math.atan2(dx, -dz) + yaw;
+        int sector = Math.floorMod((int) Math.round(angle / (Math.PI / 4)), DIRECTIONS.length);
+        String height = dy >= 2 ? " · acima" : dy <= -2 ? " · abaixo" : "";
+        return DIRECTIONS[sector] + height;
+    }
+
+    static void appendRows(UICommandBuilder builder, String list, List<ScoreEntry> entries, int maxRows) {
+        for (int index = 0; index < Math.min(entries.size(), maxRows); index++) {
+            ScoreEntry score = entries.get(index);
+            builder.appendInline(list, SCORE_ROW);
+            String row = list + "[" + index + "]";
+            builder.set(row + " #PlayerName.Text", score.username());
+            builder.set(row + " #PlayerTotal.Text", GameManager.formatScore(score.score()));
+            builder.set(row + " #PlayerHealth.Text", percent(score.effects().healthPercent()));
+            builder.set(row + " #PlayerDamage.Text", percent(score.effects().damagePercent()));
+        }
+    }
+
+    private static String percent(float value) {
+        return value == 0 ? "—" : String.format(Locale.ROOT, "%+.1f%%", value);
+    }
+}

@@ -1,0 +1,18 @@
+{
+  "TranslationProperties": {
+    "Name": "server.items.PvP_Transit_Crystal.name",
+    "Description": "server.items.PvP_Transit_Crystal.description"
+  },
+  "Model": "Resources/Crystals/Crystal_Fragment.blockymodel",
+  "Texture": "Resources/Crystals/Crystal_Fragment_Textures/White.png",
+  "Icon": "Icons/ItemsGenerated/Ingredient_Crystal_Fragments_White.png",
+  "PlayerAnimationsId": "Item",
+  "Scale": 1.2,
+  "MaxStack": 1,
+  "DropOnDeath": false,
+  "ItemSoundSetId": "ISS_Items_Gems",
+  "Interactions": {
+    "Primary": "PvP_Use_Transit_Crystal",
+    "Secondary": "PvP_Use_Transit_Crystal"
+  }
+}

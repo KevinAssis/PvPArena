@@ -1,0 +1,26 @@
+{
+  "Name": "PvP_Islands_Drylands",
+  "Terrain": {
+    "Type": "DAOTerrain",
+    "Density": {
+      "Type": "Constant",
+      "Value": -1
+    }
+  },
+  "MaterialProvider": {
+    "Type": "Constant",
+    "Material": {
+      "Solid": "Soil_Dirt",
+      "SolidBottomUp": false
+    }
+  },
+  "Props": [],
+  "EnvironmentProvider": {
+    "Type": "Constant",
+    "Environment": "Env_PvP_Islands_Drylands"
+  },
+  "TintProvider": {
+    "Type": "Constant",
+    "Color": "#B4A068"
+  }
+}

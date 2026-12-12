@@ -1,0 +1,20 @@
+{
+  "Type": "NoiseRange",
+  "DefaultBiome": "PvP_Islands_Meadow",
+  "Biomes": [
+    { "Biome": "PvP_Islands_Woodland", "Min": -2.0, "Max": -0.19 },
+    { "Biome": "PvP_Islands_Drylands", "Min": 0.24, "Max": 2.0 }
+  ],
+  "Density": {
+    "Type": "SimplexNoise2D",
+    "Seed": "PvP-Island-Biomes",
+    "Scale": 420,
+    "Lacunarity": 2,
+    "Persistence": 0.5,
+    "Octaves": 2
+  },
+  "DefaultTransitionDistance": 16,
+  "MaxBiomeEdgeDistance": 0,
+  "SpawnPositions": { "Type": "List", "Positions": [{ "X": 0, "Y": 160, "Z": 0 }] },
+  "Framework": []
+}

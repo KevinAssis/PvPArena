@@ -1,0 +1,26 @@
+{
+  "Name": "PvP_Islands_Meadow",
+  "Terrain": {
+    "Type": "DAOTerrain",
+    "Density": {
+      "Type": "Constant",
+      "Value": -1
+    }
+  },
+  "MaterialProvider": {
+    "Type": "Constant",
+    "Material": {
+      "Solid": "Soil_Grass",
+      "SolidBottomUp": false
+    }
+  },
+  "Props": [],
+  "EnvironmentProvider": {
+    "Type": "Constant",
+    "Environment": "Env_PvP_Islands"
+  },
+  "TintProvider": {
+    "Type": "Constant",
+    "Color": "#79A05B"
+  }
+}

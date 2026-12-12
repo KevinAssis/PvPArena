@@ -1,0 +1,25 @@
+$C = "Common.ui";
+
+Group {
+    Anchor: (Height: 44);
+    Label #Caption {
+        Anchor: (Top: 0, Left: 0, Width: 657, Height: 20);
+        Style: LabelStyle(FontSize: 15, TextColor: #E3EBF7, RenderBold: true, VerticalAlignment: Center);
+    }
+    Label #Help {
+        Anchor: (Top: 21, Left: 0, Width: 657, Height: 16);
+        Style: LabelStyle(FontSize: 12, TextColor: #A8BAD0, VerticalAlignment: Center);
+    }
+    $C.@TextField #Input {
+        Anchor: (Top: 5, Left: 669, Width: 298, Height: 27);
+    }
+    $C.@CheckBoxWithLabel #Toggle {
+        @Text = "Ativado";
+        @Checked = false;
+        Anchor: (Top: 5, Left: 669, Width: 155, Height: 27);
+    }
+    $C.@SmallSecondaryTextButton #Pick {
+        @Anchor = (Top: 4, Left: 979, Width: 105, Height: 28);
+        @Text = "Escolher";
+    }
+}

@@ -1,0 +1,120 @@
+$C = "Common.ui";
+
+@DetailText = LabelStyle(FontSize: 14, TextColor: #E3EBF7, VerticalAlignment: Center);
+@DetailValue = LabelStyle(FontSize: 12, TextColor: #E3EBF7, HorizontalAlignment: Center, VerticalAlignment: Center);
+@EffectRow = Group {
+    Anchor: (Height: 28, Width: 550);
+    LayoutMode: Left;
+    Label #Source {
+        Anchor: (Width: 294);
+        Style: @DetailText;
+    }
+    Label #Health {
+        Anchor: (Width: 118);
+        Style: @DetailValue;
+    }
+    Label #Damage {
+        Anchor: (Width: 138);
+        Style: @DetailValue;
+    }
+};
+
+$C.@PageOverlay {
+    LayoutMode: Middle;
+    $C.@DecoratedContainer {
+        Anchor: (Width: 606, Height: 343);
+        Label {
+            Anchor: (Top: 16, Left: 24, Height: 28);
+            Text: "Efeitos por jogador";
+            Style: (FontSize: 20, TextColor: #F2D188, RenderBold: true);
+        }
+        Label #SummaryHint {
+            Anchor: (Top: 67, Left: 27, Height: 25);
+            Text: "Os efeitos aparecem durante a partida.";
+            Style: @DetailText;
+        }
+        Group #Breakdown {
+            Anchor: (Top: 51, Left: 27, Width: 550, Height: 236);
+            Label #SelectedPlayer {
+                Anchor: (Top: 6, Left: 0, Height: 26);
+                Style: (FontSize: 17, TextColor: #F6F8FB, RenderBold: true);
+            }
+            Label #Mode {
+                Anchor: (Top: 35, Left: 0, Height: 21);
+                Style: @DetailText;
+            }
+            Group {
+                Anchor: (Top: 69, Left: 0, Width: 550, Height: 28);
+                LayoutMode: Left;
+                Background: #FFFFFF(0.08);
+                Label {
+                    Anchor: (Width: 294, Left: 5);
+                    Text: "Origem";
+                    Style: @DetailText;
+                }
+                Label {
+                    Anchor: (Width: 118);
+                    Text: "Vida máxima";
+                    Style: @DetailValue;
+                }
+                Label {
+                    Anchor: (Width: 133);
+                    Text: "Dano causado";
+                    Style: @DetailValue;
+                }
+            }
+            Group #Events {
+                Anchor: (Top: 100, Left: 0, Width: 550, Height: 57);
+                LayoutMode: Top;
+                @EffectRow #Kills {}
+                @EffectRow #Deaths {}
+            }
+            @EffectRow #Points {
+                Anchor: (Top: 100, Left: 0, Width: 550, Height: 28);
+            }
+            Group {
+                Anchor: (Top: 163, Left: 0, Width: 550, Height: 31);
+                LayoutMode: Left;
+                Background: #FFFFFF(0.08);
+                Label {
+                    Anchor: (Width: 294, Left: 5);
+                    Text: "Efeito aplicado";
+                    Style: @DetailText;
+                }
+                Label #FinalHealth {
+                    Anchor: (Width: 118);
+                    Style: @DetailValue;
+                }
+                Label #FinalDamage {
+                    Anchor: (Width: 133);
+                    Style: @DetailValue;
+                }
+            }
+            Label {
+                Anchor: (Top: 203, Left: 0, Height: 20);
+                Text: "Taxa → contribuição. Limites do efeito aplicado: -90% a +1000%.";
+                Style: @DetailText;
+            }
+        }
+        Group {
+            Anchor: (Bottom: 17, Left: 24, Width: 558, Height: 33);
+            LayoutMode: Left;
+            $C.@SmallSecondaryTextButton #Previous {
+                @Anchor = (Width: 104);
+                @Text = "Anterior";
+            }
+            $C.@SmallSecondaryTextButton #Next {
+                @Anchor = (Width: 104, Left: 5);
+                @Text = "Próximo";
+            }
+            $C.@SmallSecondaryTextButton #Refresh {
+                @Anchor = (Width: 110, Left: 5);
+                @Text = "Atualizar";
+            }
+            $C.@SmallTertiaryTextButton #Back {
+                @Anchor = (Width: 100, Left: 5);
+                @Text = "Voltar";
+            }
+        }
+    }
+}

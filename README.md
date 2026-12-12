@@ -1,0 +1,101 @@
+# PvPArena
+
+[English](#english) · [Português do Brasil](#português-do-brasil)
+
+## English
+
+PvPArena is a server-side PvP mod for Hytale. A match starts with players spread across a world of floating islands. Explore, gather and craft equipment, or head for the next arena. The same world can host solo practice with AI competitors or matches between teams of human players and bots.
+
+### What you can play
+
+- **Matches and scoring.** Play individually or in teams. Win through kills, arena points or both. Arena rounds can be races to a destination, contests to hold an arena, or relays that involve collecting and delivering an artifact. The HUD shows standings, arena direction and timers. Players can review score history and vote to end a match.
+- **Combat rules.** Choose which kills and deaths count. Configure health and damage bonuses and penalties per event or by total score, with optional negative scores. Crafting workshops have protected zones. Participants start with a wooden hatchet and one pair of crude daggers by default. The starting kit is configurable, including a crude sword and wooden shield option. Starting and respawn distances and the maximum distance to a selected arena are independently configurable.
+- **AI competitors.** Player bots appear on the scoreboard, join teams, gather resources, mine, craft and smelt equipment. They can use bows, hookshots, gliders and short bridge repairs when enabled. They interrupt crafting when attacked, compare equipment and health, and try to fight their way out of a stalled retreat. Set their number, difficulty and aggression. Stat and combat-speed modifiers are optional.
+- **Wildlife and encounters.** Hunters are wandering creatures with configurable equipment, health, damage and combat speed. Choose whether they pursue human players only or also player bots. The world can also generate other wildlife, hunting contracts, arena guardians with shared rewards and scrap merchants.
+- **World generation and travel.** Configure island shapes, layers, biomes, bridges, caves, ores, sky mazes, support pillars, workshops, vegetation, water, lava and loot. Hookshot anchors along bridges and island edges, launch pads, gliders and a crystal-based transit network connect destinations. The map can show discovered arenas, workshops and stations.
+
+### Install and start a match
+
+Download the JAR from [GitHub Releases](https://github.com/KevinAssis/PvPArena/releases).
+
+1. Put the JAR in `UserData/Mods` for a local world, or in the dedicated server's `mods/` folder. Enable **PvPArena** for the local world and restart the server after updating the JAR. Development and gameplay checks used the Hytale 0.8 series, including 0.8.1.
+2. In-game, run `/instance spawn PvP_Ilhas` with permission to spawn instances. Players can use `/ilhas` to enter an available instance.
+3. Open `/pvp`, choose the rules and start the match. Most in-game menus and commands are currently in Brazilian Portuguese.
+
+| Command | Use |
+| --- | --- |
+| `/pvp` | Open the match and configuration menu |
+| `/ilhas` | Enter the floating islands |
+| `/pvpplacar` · `/pvphistorico` | View the standings and your score history |
+| `/pvptime <number>` · `/pvpvotar` | Choose a team in manual mode or vote to end the match |
+| `/pvpcaca` · `/pvpcontrato` | Look up creature information and hunting contracts |
+| `/pvpimpulso` · `/pvprota` | Launch from a station or travel between stations |
+
+Admins with `killnerdado.pvp.resetworld` can edit terrain rules and preview the seed from **Configuração avançada**. The editor can export and import named JSON profiles for rules and terrain. Replacing an existing profile requires confirmation. **Regerar terreno** discards generated chunks in the island instance and rebuilds them using the same seed. Back up builds you want to keep before using it.
+
+For saves using the earlier **PvP** build, close the world, replace the old JAR and enable **PvPArena**. The mod identifier changed from `KillNERDADO:PvP` to `PvPArena:PvPArena`. The world generator, terrain profiles and asset IDs retain their existing names. Trees in newly generated chunks use native block support data so cutting the base can bring the tree down.
+
+### Build
+
+Use JDK 25 and the `HytaleServer.jar` supplied by a compatible Hytale installation. Set the environment variable `HYTALE_SERVER_JAR` to that file, then run:
+
+```sh
+./gradlew build
+```
+
+On Windows, run `gradlew.bat build`. The resulting JAR is in `build/libs/`.
+
+### Development and reuse
+
+The project was developed with extensive use of large language models for writing and reviewing code, documentation and test scenarios. Issues, bug reports, gameplay experiments and pull requests are welcome.
+
+The original mod code and assets are available under the [MIT License](LICENSE). You can fork the project, adapt its code or ideas for another mod and redistribute your version, including commercially. Keep the copyright and license notices when redistributing code. The mod references Hytale assets from the installed game. PvPArena is an independent project for Hytale. See the [third-party notices](THIRD-PARTY-NOTICES.txt).
+
+## Português do Brasil
+
+PvPArena é um mod de servidor para partidas PvP no Hytale. A partida começa com os jogadores espalhados por ilhas flutuantes. Explore, reúna recursos e fabrique equipamento ou siga para a próxima arena. O mesmo mundo permite treinar sozinho contra bots ou montar equipes com jogadores humanos e IAs.
+
+### O que dá para jogar
+
+- **Partidas e placar.** Jogue individualmente ou por times. Vença por abates, pontos de arena ou pela soma dos dois. As rodadas podem ser corridas até uma arena, disputas pelo domínio da área ou revezamentos com coleta e entrega de artefato. O HUD mostra placar, direção da arena e cronômetro. Há histórico de pontos e votação para encerrar a partida.
+- **Regras de combate.** Escolha quais abates e mortes contam. Configure bônus e penalidades de vida e dano por evento ou pelo total do placar, com pontuação negativa opcional. As oficinas têm áreas protegidas. Por padrão, cada participante começa com um machado de madeira e um par de adagas rudimentares. O kit inicial é configurável e pode trazer espada rudimentar e escudo de madeira. Ajuste separadamente as distâncias de nascimento, renascimento e escolha de arena.
+- **Bots competidores.** Os bots jogadores entram no placar e nos times. Recolhem recursos, mineram, fabricam equipamento e usam fornalhas. Podem usar arcos, ganchos, planadores e reparar vãos curtos de pontes. Interrompem a fabricação quando atacados, avaliam equipamento e vida e tentam abrir passagem quando o recuo trava. Ajuste quantidade, dificuldade e agressividade. Modificadores de atributos e cadência de combate são opcionais.
+- **Fauna e encontros.** Caçadores são criaturas errantes com equipamento, vida, dano e cadência configuráveis. Podem perseguir só humanos ou também bots jogadores. O mundo também pode gerar fauna, contratos de caça, guardiões de arena com saque compartilhado e mercadores de sucata.
+- **Geração e travessia.** Configure forma das ilhas, camadas, biomas, pontes, cavernas, minérios, labirintos elevados, pilares, oficinas, vegetação, água, lava e saque. Âncoras de gancho em pontes e bordas de ilhas, estações de impulso, planadores e um cristal de travessia conectam locais. O mapa pode mostrar arenas, oficinas e estações descobertas.
+
+### Instalar e iniciar uma partida
+
+Baixe o JAR em [GitHub Releases](https://github.com/KevinAssis/PvPArena/releases).
+
+1. Coloque o JAR em `UserData/Mods` para um mundo local ou em `mods/` no servidor dedicado. Habilite **PvPArena** no mundo local e reinicie o servidor depois de atualizar o JAR. A série 0.8 do Hytale foi usada para o desenvolvimento e os testes, incluindo a versão 0.8.1.
+2. No jogo, execute `/instance spawn PvP_Ilhas` com permissão para criar instâncias. Os jogadores podem usar `/ilhas` para entrar numa instância disponível.
+3. Abra `/pvp`, escolha as regras e inicie a partida.
+
+| Comando | Uso |
+| --- | --- |
+| `/pvp` | Abrir o menu da partida e das configurações |
+| `/ilhas` | Entrar nas ilhas flutuantes |
+| `/pvpplacar` · `/pvphistorico` | Ver a classificação e seu histórico de pontos |
+| `/pvptime <número>` · `/pvpvotar` | Escolher o time no modo manual ou votar pelo fim da partida |
+| `/pvpcaca` · `/pvpcontrato` | Consultar criaturas e contratos de caça |
+| `/pvpimpulso` · `/pvprota` | Usar uma estação de impulso ou viajar entre estações |
+
+Administradores com `killnerdado.pvp.resetworld` podem editar o terreno e visualizar a seed em **Configuração avançada**. O editor importa e exporta perfis JSON com regras e terreno. Sobrescrever um perfil existente exige confirmação. **Regerar terreno** descarta os chunks gerados na instância das ilhas e os recria com a mesma seed. Faça uma cópia das construções que quiser preservar antes de usar a opção.
+
+Para atualizar um mundo que usava o antigo **PvP**, feche o mundo, substitua o JAR anterior e habilite **PvPArena**. O identificador do mod mudou de `KillNERDADO:PvP` para `PvPArena:PvPArena`. O gerador, os perfis de terreno e os IDs dos assets mantêm os nomes usados nos mundos existentes. Árvores de chunks novos usam os dados nativos de sustentação para cair quando a base é cortada.
+
+### Compilar
+
+Use JDK 25 e o `HytaleServer.jar` de uma instalação compatível do Hytale. Defina a variável de ambiente `HYTALE_SERVER_JAR` com o caminho desse arquivo e execute:
+
+```sh
+./gradlew build
+```
+
+No Windows, execute `gradlew.bat build`. O JAR fica em `build/libs/`.
+
+### Desenvolvimento e reúso
+
+O projeto foi desenvolvido com uso extensivo de LLMs na escrita e revisão de código, na documentação e na elaboração de testes. Relatos de bugs, experimentos de jogabilidade e pull requests são bem-vindos.
+
+O código e os assets originais do mod estão sob a [licença MIT](LICENSE). Você pode fazer fork, adaptar código ou ideias para outro mod e redistribuir sua versão, inclusive comercialmente. Preserve os avisos de autoria e licença ao redistribuir código. O mod referencia assets do Hytale presentes no jogo instalado. PvPArena é um projeto independente para Hytale. Veja os [avisos de terceiros](THIRD-PARTY-NOTICES.txt).

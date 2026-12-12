@@ -1,0 +1,82 @@
+{
+  "Type": "Generic",
+  "Parameters": {
+    "Appearance": {"Value": "Outlander_Peon", "Description": "Modelo visual do bot jogador"}
+  },
+  "Appearance": {"Compute": "Appearance"},
+  "MaxHealth": 100,
+  "NameTranslationKey": "server.pvp.bot",
+  "InitialMotionController": "Walk",
+  "MotionControllerList": [
+    {
+      "Type": "Walk",
+      "MaxWalkSpeed": 4.4,
+      "Gravity": 12,
+      "MaxFallSpeed": 22,
+      "Acceleration": 14,
+      "MaxClimbHeight": 1,
+      "DescendFlatness": 0.7,
+      "DescendSpeedCompensation": 0.5
+    },
+    {
+      "Type": "Fly",
+      "MaxHorizontalSpeed": 8,
+      "MaxSinkSpeed": 4,
+      "MaxClimbSpeed": 0.1,
+      "MinAirSpeed": 0.1,
+      "Acceleration": 10,
+      "MinHeightOverGround": 0.1,
+      "MaxHeightOverGround": 45,
+      "MaxRollAngle": 20,
+      "MaxTurnSpeed": 240,
+      "DesiredAltitudeWeight": 0
+    }
+  ],
+  "Instructions": [
+    {
+      "Instructions": [
+        {
+          "Sensor": {"Type": "Target", "Range": 2.65},
+          "BodyMotion": {"Type": "Nothing"},
+          "HeadMotion": {"Type": "Aim", "RelativeTurnSpeed": 1.6}
+        },
+        {
+          "Sensor": {
+            "Type": "Target",
+            "TargetSlot": "PvPRangedTarget",
+            "Range": 21,
+            "Filters": [{"Type": "LineOfSight"}]
+          },
+          "BodyMotion": {
+            "Type": "PvPCombatStrafing",
+            "DesiredDistanceRange": [7, 12],
+            "MoveThreshold": 0.5,
+            "StrafingDurationRange": [0.4, 0.7],
+            "StrafingFrequencyRange": [1.2, 2.0],
+            "RelativeForwardsSpeed": 0.75,
+            "RelativeBackwardsSpeed": 0.55
+          },
+          "HeadMotion": {"Type": "Aim", "RelativeTurnSpeed": 1.5}
+        },
+        {
+          "Sensor": {
+            "Type": "ReadPosition",
+            "Slot": "PvPGoal",
+            "Range": 768
+          },
+          "BodyMotion": {
+            "Type": "Seek",
+            "StopDistance": 0.65,
+            "SlowDownDistance": 2,
+            "RelativeSpeed": 1,
+            "RecomputeDistance": 2,
+            "AbortDistance": 768
+          },
+          "HeadMotion": {
+            "Type": "Watch"
+          }
+        }
+      ]
+    }
+  ]
+}

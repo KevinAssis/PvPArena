@@ -1,0 +1,8 @@
+{
+    "Parent": "Env_Zone1_Plains",
+    "SpawnDensity": 0.0,
+    "WaterTint": "#408CA4",
+    "Tags": {
+        "PvP": ["FloatingIslands"]
+    }
+}

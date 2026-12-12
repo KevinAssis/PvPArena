@@ -1,0 +1,10 @@
+$C = "Common.ui";
+
+Group {
+    Anchor: (Height: 33);
+    LayoutMode: Left;
+    $C.@SmallSecondaryTextButton #Choose {
+        @Anchor = (Width: 690, Height: 30);
+        @Text = "";
+    }
+}

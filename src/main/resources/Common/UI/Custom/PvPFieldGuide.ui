@@ -1,0 +1,41 @@
+$C = "Common.ui";
+@GuideLine = LabelStyle(FontSize: 14, TextColor: #E3EBF7, VerticalAlignment: Center);
+
+$C.@PageOverlay {
+    LayoutMode: Middle;
+    $C.@DecoratedContainer {
+        Anchor: (Width: 685, Height: 286);
+        Label {
+            Anchor: (Top: 19, Left: 24, Height: 28);
+            Text: "Guia das ilhas";
+            Style: (FontSize: 20, TextColor: #F2D188, RenderBold: true);
+        }
+        Group {
+            Anchor: (Top: 64, Left: 24, Right: 24, Height: 177);
+            LayoutMode: Top;
+            Label {
+                Anchor: (Height: 31);
+                Text: "Criaturas · /pvpcaca com o nome ou ID mostra saques, HP e onde procurar.";
+                Style: @GuideLine;
+            }
+            Label #Contracts {
+                Anchor: (Height: 31);
+                Style: @GuideLine;
+            }
+            Label #Shortcuts {
+                Anchor: (Height: 31);
+                Style: @GuideLine;
+            }
+            Label {
+                Anchor: (Height: 31);
+                Text: "Suprimentos · potes de labirinto podem ter comida, poções, tochas ou um planador.";
+                Style: @GuideLine;
+            }
+            Label {
+                Anchor: (Height: 31);
+                Text: "Mapa · procure bancadas e arenas pelos marcadores, se habilitados.";
+                Style: @GuideLine;
+            }
+        }
+    }
+}

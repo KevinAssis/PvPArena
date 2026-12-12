@@ -1,0 +1,19 @@
+{
+  "Container": {
+    "Type": "Multiple",
+    "Containers": [
+      {
+        "Type": "Droplist",
+        "DroplistId": "PvP_Maze_Loot"
+      },
+      {
+        "Type": "Single",
+        "Item": {
+          "ItemId": "Glider_Scrap",
+          "QuantityMin": 1,
+          "QuantityMax": 1
+        }
+      }
+    ]
+  }
+}

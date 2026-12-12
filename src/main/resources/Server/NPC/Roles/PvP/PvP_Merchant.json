@@ -1,0 +1,19 @@
+{
+  "Type": "Generic",
+  "Appearance": "Klops_Merchant",
+  "MaxHealth": 74,
+  "Invulnerable": true,
+  "KnockbackScale": 0,
+  "DefaultNPCAttitude": "Ignore",
+  "DefaultPlayerAttitude": "Neutral",
+  "NameTranslationKey": "server.pvp.merchant",
+  "MotionControllerList": [
+    { "Type": "Walk", "MaxWalkSpeed": 2, "Gravity": 10, "MaxFallSpeed": 15, "Acceleration": 10 }
+  ],
+  "Instructions": [
+    {
+      "Sensor": { "Type": "Player", "Range": 8 },
+      "HeadMotion": { "Type": "Watch" }
+    }
+  ]
+}

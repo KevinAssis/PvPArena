@@ -1,0 +1,5 @@
+{
+  "Type": "Variant",
+  "Reference": "PvP_Competitor",
+  "Modify": {"Appearance": "Outlander_Cultist"}
+}

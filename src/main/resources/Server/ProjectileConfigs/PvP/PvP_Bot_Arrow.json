@@ -1,0 +1,18 @@
+{
+  "Parent": "Projectile_Config_Arrow_Shortbow_Crude_Strength_2",
+  "LaunchForce": 43,
+  "Interactions": {
+    "ProjectileHit": {
+      "Interactions": [
+        {
+          "Type": "DamageEntity",
+          "DamageCalculator": { "Type": "Absolute", "BaseDamage": { "Physical": 9 } }
+        },
+        { "Type": "RemoveEntity", "Entity": "User" }
+      ]
+    },
+    "ProjectileMiss": {
+      "Interactions": [{ "Type": "RemoveEntity", "Entity": "User" }]
+    }
+  }
+}

@@ -1,0 +1,11 @@
+{
+  "Duration": 15,
+  "OverlapBehavior": "Overwrite",
+  "Debuff": false,
+  "ApplicationEffects": {
+    "MovementEffects": {
+      "SpeedMultiplier": 1.2
+    }
+  },
+  "StatusEffectIcon": "UI/StatusEffects/Stamina/Medium.png"
+}

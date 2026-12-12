@@ -1,0 +1,10 @@
+{
+  "Parent": "Env_Zone2_Scrub",
+  "SpawnDensity": 0.0,
+  "WaterTint": "#548E91",
+  "Tags": {
+    "PvP": [
+      "FloatingIslands"
+    ]
+  }
+}

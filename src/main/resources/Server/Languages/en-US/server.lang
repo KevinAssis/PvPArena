@@ -1,0 +1,21 @@
+items.PvP_Fruit_Bush.name = Wild berry bush
+items.PvP_Fruit_Bush.description = Break the bush to gather its berries.
+items.PvP_Potion_Speed.name = Speed potion
+items.PvP_Potion_Speed.description = Increases movement speed by 20% for 15 seconds.
+items.PvP_Potion_Resistance.name = Physical resistance potion
+items.PvP_Potion_Resistance.description = Reduces incoming physical damage by 20% for 15 seconds.
+items.PvP_Transit_Pad.name = Transit station
+items.PvP_Transit_Pad.description = Stand on the station and equip the transit crystal.
+pvp.stationMarker = Transit station (Y {height})
+pvp.arenaMarker = Current PvP arena
+items.PvP_Transit_Crystal.name = Transit crystal
+items.PvP_Transit_Crystal.description = Stand on the white station. Left-click to launch or right-click to choose a route.
+pvp.discoveredArena = Combat arena (Y {height})
+pvp.workshopMarker = {bench} (Y {height})
+items.PvP_Field_Guidepost.name = Field guide sign
+pvp.readFieldGuide = Read the island guide
+
+pvp.bot = Bot
+pvp.merchant = Scrap trader
+
+pvp.hunter = Island Hunter

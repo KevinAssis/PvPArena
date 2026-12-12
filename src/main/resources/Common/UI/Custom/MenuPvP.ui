@@ -1,0 +1,294 @@
+$C = "Common.ui";
+
+@Title = LabelStyle(FontSize: 24, TextColor: #F2D188, RenderBold: true, VerticalAlignment: Center);
+@Section = LabelStyle(FontSize: 17, TextColor: #F2D188, RenderBold: true, VerticalAlignment: Center);
+@Body = LabelStyle(FontSize: 15, TextColor: #E3EBF7, RenderBold: false, VerticalAlignment: Center);
+@Hint = LabelStyle(FontSize: 13, TextColor: #A8BAD0, RenderBold: false, VerticalAlignment: Center);
+
+$C.@PageOverlay {
+    LayoutMode: Middle;
+    $C.@DecoratedContainer #MenuPvP {
+        Anchor: (Width: 1060, Height: 628);
+        Label #PvPTitle {
+            Anchor: (Left: 28, Top: 17, Width: 940, Height: 36);
+            Text: "PvPArena";
+            Style: @Title;
+        }
+        Label {
+            Anchor: (Left: 28, Top: 57, Width: 1000, Height: 25);
+            Text: "Ajuste as regras rápidas ou abra o editor para configurar ilhas, objetivos, bots e perfis.";
+            Style: @Hint;
+        }
+        Label {
+            Anchor: (Left: 28, Top: 99, Width: 470, Height: 25);
+            Text: "Pontuação";
+            Style: @Section;
+        }
+        $C.@CheckBoxWithLabel #CountNonPlayerKills {
+            @Text = "Pontuar abates de criaturas";
+            @Checked = false;
+            Anchor: (Left: 28, Top: 131, Width: 400, Height: 26);
+        }
+        $C.@CheckBoxWithLabel #CountNonPlayerDeaths {
+            @Text = "Registrar mortes causadas por criaturas";
+            @Checked = false;
+            Anchor: (Left: 28, Top: 161, Width: 400, Height: 26);
+        }
+        $C.@CheckBoxWithLabel #SubtractDeaths {
+            @Text = "Subtrair uma unidade por morte registrada";
+            @Checked = false;
+            Anchor: (Left: 28, Top: 191, Width: 400, Height: 26);
+        }
+        Label {
+            Anchor: (Left: 28, Top: 232, Width: 135, Height: 25);
+            Text: "Meta de vitória";
+            Style: @Body;
+        }
+        $C.@TextField #VictoryScoreField {
+            Anchor: (Left: 170, Top: 230, Width: 90, Height: 29);
+            MaxLength: 4;
+        }
+        $C.@SmallSecondaryTextButton #VictoryModeButton {
+            @Anchor = (Left: 28, Top: 277, Width: 236, Height: 31);
+            @Text = "Vitória por Abates";
+        }
+        Label {
+            Anchor: (Left: 28, Top: 315, Width: 475, Height: 22);
+            Text: "Escolha quais eventos somam pontos até a meta.";
+            Style: @Hint;
+        }
+        Label {
+            Anchor: (Left: 28, Top: 357, Width: 460, Height: 26);
+            Text: "Corrida até a arena";
+            Style: @Section;
+        }
+        $C.@CheckBoxWithLabel #RaceEnabled {
+            @Text = "Ativar corrida";
+            @Checked = false;
+            Anchor: (Left: 28, Top: 390, Width: 185, Height: 26);
+        }
+        Label {
+            Anchor: (Left: 240, Top: 391, Width: 104, Height: 25);
+            Text: "Duração (s)";
+            Style: @Body;
+        }
+        $C.@TextField #RaceSeconds {
+            Anchor: (Left: 352, Top: 390, Width: 113, Height: 29);
+            MaxLength: 5;
+        }
+        Label {
+            Anchor: (Left: 28, Top: 433, Width: 67, Height: 25);
+            Text: "1º lugar";
+            Style: @Body;
+        }
+        $C.@TextField #RaceFirst {
+            Anchor: (Left: 99, Top: 431, Width: 59, Height: 29);
+            MaxLength: 5;
+        }
+        Label {
+            Anchor: (Left: 163, Top: 433, Width: 67, Height: 25);
+            Text: "2º lugar";
+            Style: @Body;
+        }
+        $C.@TextField #RaceSecond {
+            Anchor: (Left: 234, Top: 431, Width: 59, Height: 29);
+            MaxLength: 5;
+        }
+        Label {
+            Anchor: (Left: 306, Top: 433, Width: 67, Height: 25);
+            Text: "3º lugar";
+            Style: @Body;
+        }
+        $C.@TextField #RaceThird {
+            Anchor: (Left: 377, Top: 431, Width: 59, Height: 29);
+            MaxLength: 5;
+        }
+        Label {
+            Anchor: (Left: 28, Top: 469, Width: 475, Height: 22);
+            Text: "As rodadas premiam quem termina perto da arena.";
+            Style: @Hint;
+        }
+        Label {
+            Anchor: (Left: 28, Top: 503, Width: 228, Height: 25);
+            Text: "Distância entre colocações (×)";
+            Style: @Body;
+        }
+        $C.@TextField #RaceMinDistanceRatio {
+            Anchor: (Left: 254, Top: 500, Width: 57, Height: 29);
+            MaxLength: 12;
+        }
+        Label {
+            Anchor: (Left: 325, Top: 503, Width: 96, Height: 25);
+            Text: "Raio máximo";
+            Style: @Body;
+        }
+        $C.@TextField #RaceArenaMaxDistance {
+            Anchor: (Left: 425, Top: 500, Width: 65, Height: 29);
+            MaxLength: 12;
+        }
+        Label {
+            Anchor: (Left: 28, Top: 536, Width: 470, Height: 20);
+            Text: "Raio 0 deixa a escolha de arena livre.";
+            Style: @Hint;
+        }
+        Label {
+            Anchor: (Left: 542, Top: 99, Width: 460, Height: 25);
+            Text: "Efeitos de combate";
+            Style: @Section;
+        }
+        Label {
+            Anchor: (Left: 542, Top: 127, Width: 475, Height: 22);
+            Text: "As taxas são percentuais. Zero deixa vida e dano neutros.";
+            Style: @Hint;
+        }
+        $C.@CheckBoxWithLabel #EffectsByScore {
+            @Text = "Calcular pelo total de pontos";
+            @Checked = false;
+            Anchor: (Left: 542, Top: 154, Width: 240, Height: 26);
+        }
+        $C.@CheckBoxWithLabel #AllowNegativeScore {
+            @Text = "Permitir total negativo";
+            @Checked = true;
+            Anchor: (Left: 790, Top: 154, Width: 234, Height: 26);
+        }
+        Label {
+            Anchor: (Left: 708, Top: 189, Width: 105, Height: 25);
+            Text: "Vida (%)";
+            Style: @Body;
+        }
+        Label {
+            Anchor: (Left: 824, Top: 189, Width: 105, Height: 25);
+            Text: "Dano (%)";
+            Style: @Body;
+        }
+        Group #EventEffectFields {
+            Anchor: (Left: 542, Top: 222, Width: 482, Height: 162);
+            Label {
+                Anchor: (Left: 0, Top: 0, Width: 145, Height: 25);
+                Text: "Por abate";
+                Style: @Body;
+            }
+            $C.@TextField #KillHealthPercent {
+                Anchor: (Left: 164, Top: 0, Width: 100, Height: 29);
+                MaxLength: 12;
+            }
+            $C.@TextField #KillDamagePercent {
+                Anchor: (Left: 281, Top: 0, Width: 100, Height: 29);
+                MaxLength: 12;
+            }
+            Label {
+                Anchor: (Left: 0, Top: 42, Width: 145, Height: 25);
+                Text: "Por morte";
+                Style: @Body;
+            }
+            $C.@TextField #DeathHealthPercent {
+                Anchor: (Left: 164, Top: 42, Width: 100, Height: 29);
+                MaxLength: 12;
+            }
+            $C.@TextField #DeathDamagePercent {
+                Anchor: (Left: 281, Top: 42, Width: 100, Height: 29);
+                MaxLength: 12;
+            }
+            $C.@CheckBoxWithLabel #EffectPlayerKills {
+                @Text = "Abates de jogadores";
+                @Checked = false;
+                Anchor: (Left: 0, Top: 88, Width: 223, Height: 26);
+            }
+            $C.@CheckBoxWithLabel #EffectEntityKills {
+                @Text = "Abates de criaturas";
+                @Checked = false;
+                Anchor: (Left: 237, Top: 88, Width: 235, Height: 26);
+            }
+            $C.@CheckBoxWithLabel #EffectPlayerDeaths {
+                @Text = "Mortes em PvP";
+                @Checked = false;
+                Anchor: (Left: 0, Top: 119, Width: 223, Height: 26);
+            }
+            $C.@CheckBoxWithLabel #EffectEntityDeaths {
+                @Text = "Mortes por criatura";
+                @Checked = false;
+                Anchor: (Left: 237, Top: 119, Width: 235, Height: 26);
+            }
+        }
+        Group #ScoreEffectFields {
+            Anchor: (Left: 542, Top: 222, Width: 482, Height: 162);
+            Visible: false;
+            Label {
+                Anchor: (Left: 0, Top: 0, Width: 145, Height: 25);
+                Text: "Por ponto";
+                Style: @Body;
+            }
+            $C.@TextField #ScoreHealthPercent {
+                Anchor: (Left: 164, Top: 0, Width: 100, Height: 29);
+                MaxLength: 12;
+            }
+            $C.@TextField #ScoreDamagePercent {
+                Anchor: (Left: 281, Top: 0, Width: 100, Height: 29);
+                MaxLength: 12;
+            }
+            Label {
+                Anchor: (Left: 0, Top: 44, Width: 475, Height: 22);
+                Text: "O efeito muda conforme a pontuação recalculada.";
+                Style: @Hint;
+            }
+        }
+        Group #RaceEffectGroup {
+            Anchor: (Left: 542, Top: 389, Width: 490, Height: 56);
+            $C.@CheckBoxWithLabel #RaceFrontEffect {
+                @Text = "Dar efeito de abate à metade da frente na corrida";
+                @Checked = false;
+                Anchor: (Left: 0, Top: 0, Width: 490, Height: 26);
+            }
+            $C.@CheckBoxWithLabel #RaceBackEffect {
+                @Text = "Dar efeito de morte à metade de trás na corrida";
+                @Checked = false;
+                Anchor: (Left: 0, Top: 30, Width: 490, Height: 26);
+            }
+        }
+        $C.@SmallSecondaryTextButton #EffectDetailsButton {
+            @Anchor = (Left: 542, Top: 471, Width: 216, Height: 31);
+            @Text = "Detalhes dos efeitos";
+        }
+        $C.@SmallSecondaryTextButton #HistoryButton {
+            @Anchor = (Left: 772, Top: 471, Width: 220, Height: 31);
+            @Text = "Histórico de pontos";
+        }
+        $C.@SmallSecondaryTextButton #TerrainEditorButton {
+            @Anchor = (Left: 542, Top: 513, Width: 235, Height: 31);
+            @Text = "Configuração avançada";
+            Visible: false;
+        }
+        Label #VoteStatus {
+            Anchor: (Left: 28, Top: 574, Width: 240, Height: 25);
+            Text: "";
+            Style: @Hint;
+        }
+        Label #ResetStatus {
+            Anchor: (Left: 542, Top: 548, Width: 485, Height: 23);
+            Text: "";
+            Style: @Hint;
+        }
+        $C.@SmallSecondaryTextButton #StartButton {
+            @Anchor = (Left: 245, Top: 573, Width: 138, Height: 31);
+            @Text = "Iniciar partida";
+        }
+        $C.@SmallSecondaryTextButton #VoteButton {
+            @Anchor = (Left: 392, Top: 573, Width: 147, Height: 31);
+            @Text = "Votar p/ encerrar";
+        }
+        $C.@SmallSecondaryTextButton #ResetTerrainButton {
+            @Anchor = (Left: 548, Top: 573, Width: 145, Height: 31);
+            @Text = "Regerar terreno";
+            Visible: false;
+        }
+        $C.@SmallSecondaryTextButton #ResetStartButton {
+            @Anchor = (Left: 702, Top: 573, Width: 162, Height: 31);
+            @Text = "Regerar e iniciar";
+            Visible: false;
+        }
+        $C.@SmallSecondaryTextButton #PvPCloseButton {
+            @Anchor = (Left: 875, Top: 573, Width: 117, Height: 31);
+            @Text = "Fechar";
+        }
+    }
+}

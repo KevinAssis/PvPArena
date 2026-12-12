@@ -1,0 +1,11 @@
+{
+  "Cooldown": {
+    "Id": "PvP_Transit_Crystal",
+    "Cooldown": 0.25
+  },
+  "Interactions": [
+    {
+      "Type": "PvPTransitCrystal"
+    }
+  ]
+}

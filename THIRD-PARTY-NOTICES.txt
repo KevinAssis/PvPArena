@@ -1,0 +1,15 @@
+Gradle Wrapper
+The Gradle-generated launch scripts and wrapper JAR under gradle/wrapper
+are distributed under the Apache License, Version 2.0. See
+gradle/wrapper/LICENSE.txt and the copyright headers in the scripts.
+Project: https://github.com/gradle/gradle
+
+Hytale
+PvPArena references the Hytale server API and asset IDs from the
+installed game. Obtain those dependencies from your Hytale installation.
+The Hytale server and game assets are governed by Hytale's own terms:
+https://hytale.com/eula
+
+Lombok
+Lombok is a compile-time dependency and is resolved from Maven Central.
+Project: https://projectlombok.org/
