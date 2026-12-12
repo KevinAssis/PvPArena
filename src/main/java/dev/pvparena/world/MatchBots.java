@@ -14,8 +14,11 @@ import com.hypixel.hytale.codec.KeyedCodec;
 import com.hypixel.hytale.codec.builder.BuilderCodec;
 import com.hypixel.hytale.codec.codecs.array.ArrayCodec;
 import com.hypixel.hytale.component.ArchetypeChunk;
+import com.hypixel.hytale.component.AddReason;
 import com.hypixel.hytale.component.CommandBuffer;
 import com.hypixel.hytale.component.Component;
+import com.hypixel.hytale.component.ComponentType;
+import com.hypixel.hytale.component.Holder;
 import com.hypixel.hytale.component.NonSerialized;
 import com.hypixel.hytale.component.Ref;
 import com.hypixel.hytale.component.RemoveReason;
@@ -23,6 +26,7 @@ import com.hypixel.hytale.component.Resource;
 import com.hypixel.hytale.component.Store;
 import com.hypixel.hytale.component.SystemGroup;
 import com.hypixel.hytale.component.query.Query;
+import com.hypixel.hytale.component.system.RefSystem;
 import com.hypixel.hytale.component.system.tick.TickingSystem;
 import com.hypixel.hytale.math.vector.Rotation3f;
 import com.hypixel.hytale.server.core.asset.type.entityeffect.config.EntityEffect;
@@ -80,6 +84,7 @@ public final class MatchBots implements Resource<EntityStore> {
         private int number;
         private Pontuacao score = new Pontuacao();
         private transient Ref<EntityStore> ref;
+        private transient Holder<EntityStore> unloadedInventory;
         private transient boolean hasSpawned;
         private transient double readyAt;
         private transient double thinkAt;
@@ -226,6 +231,36 @@ public final class MatchBots implements Resource<EntityStore> {
         }
     }
 
+    public static final class PreserveOnUnload extends RefSystem<EntityStore> {
+        @Override public Query<EntityStore> getQuery() { return PvPArenaPlugin.instance.botBodyType; }
+
+        @Override public void onEntityAdded(Ref<EntityStore> ref, AddReason reason, Store<EntityStore> store,
+                                            CommandBuffer<EntityStore> buffer) {}
+
+        @Override public void onEntityRemove(Ref<EntityStore> ref, RemoveReason reason, Store<EntityStore> store,
+                                             CommandBuffer<EntityStore> buffer) {
+            if (reason != RemoveReason.UNLOAD) return;
+            var bot = body(ref, store);
+            if (bot == null || !ref.equals(bot.ref) || store.getComponent(ref, DeathComponent.getComponentType()) != null) return;
+            var inventory = EntityStore.REGISTRY.newHolder();
+            for (var type : InventoryComponent.EVERYTHING) saveInventory(type, store, ref, inventory);
+            bot.unloadedInventory = inventory;
+        }
+    }
+
+    @SuppressWarnings("unchecked")
+    private static <T extends InventoryComponent> void saveInventory(ComponentType<EntityStore, T> type,
+            Store<EntityStore> store, Ref<EntityStore> ref, Holder<EntityStore> inventory) {
+        var contents = store.getComponent(ref, type);
+        if (contents != null) inventory.putComponent(type, (T) contents.clone());
+    }
+
+    private static <T extends InventoryComponent> void restoreInventory(ComponentType<EntityStore, T> type,
+            Store<EntityStore> store, Ref<EntityStore> ref, Holder<EntityStore> inventory) {
+        var contents = inventory.getComponent(type);
+        if (contents != null) store.putComponent(ref, type, contents);
+    }
+
     private void tick(float dt, World world, Store<EntityStore> store, PvPConfig config) {
         time += dt;
         if (!spawnPending && time >= spawnAt) {
@@ -299,10 +334,15 @@ public final class MatchBots implements Resource<EntityStore> {
             return;
         }
         bot.ref = result.left();
+        var unloaded = bot.unloadedInventory;
+        if (unloaded != null) {
+            for (var type : InventoryComponent.EVERYTHING) restoreInventory(type, store, bot.ref, unloaded);
+            bot.unloadedInventory = null;
+        }
         if (!bot.hasSpawned) {
             IslandSpawns.giveLoadout(store, bot.ref);
-            BotEquipment.equip(store, bot.ref);
         }
+        BotEquipment.equip(store, bot.ref);
         bot.hasSpawned = true;
         bot.hitAt = time + CombatCadence.interval(1, config.extras().botCombatSpeedPercent());
         bot.rangedUntil = time;
@@ -324,7 +364,7 @@ public final class MatchBots implements Resource<EntityStore> {
         bot.hookAim = null;
         bot.glide = null;
         bot.buildAt = time;
-        if (config.extras().botGlider()) {
+        if (unloaded == null && config.extras().botGlider()) {
             BotEquipment.inventory(store, bot.ref).addItemStack(new ItemStack("Glider_Scrap"));
         }
         bot.equipment = new BotEquipment.Task();
@@ -380,7 +420,9 @@ public final class MatchBots implements Resource<EntityStore> {
         var encounter = breakout(store, bot, config, transform);
         if (encounter == null) encounter = reaction(store, bot, config, transform);
         boolean defending = encounter != null;
+        boolean needsWeapon = !BotEquipment.hasMelee(store, actor);
         if (!defending) encounter = chooseEncounter(store, bot, config, transform, priority, difficulty);
+        if (needsWeapon && !defending && encounter != null && !encounter.retreat()) encounter = null;
         var target = encounter == null ? null : encounter.target();
         if (encounter != null && encounter.retreat()) {
             bot.equipment.interrupt(time);
@@ -470,13 +512,14 @@ public final class MatchBots implements Resource<EntityStore> {
             }
         } else if (gearGoal != null) {
             goal = gearGoal;
-        } else if (bot.lastSeen != null && priority < 1.45 && time - bot.lastSeenAt < 3
+        } else if (!needsWeapon && bot.lastSeen != null && priority < 1.45 && time - bot.lastSeenAt < 3
             && position.distanceSquared(bot.lastSeen) > 4) {
             goal = bot.lastSeen;
         } else {
             var gear = BotEquipment.lookForSupplies(world, store, actor, position, bot.equipment, time,
                 config.extras().botMining(), config.extras().botRanged(), detour);
             if (gear != null) goal = gear;
+            else if (needsWeapon) goal = null;
         }
         marked.setMarkedEntity(MarkedEntitySupport.DEFAULT_TARGET_SLOT, null);
         if (goal == null) goal = roam(world, bot, position);

@@ -21,7 +21,6 @@ import com.hypixel.hytale.server.core.command.system.CommandContext;
 import com.hypixel.hytale.server.core.inventory.InventoryComponent;
 import com.hypixel.hytale.server.core.inventory.ItemStack;
 import com.hypixel.hytale.server.core.universe.PlayerRef;
-import com.hypixel.hytale.server.core.modules.entity.component.HeadRotation;
 import com.hypixel.hytale.server.core.modules.entity.component.TransformComponent;
 import com.hypixel.hytale.server.core.modules.entity.damage.DeathComponent;
 import com.hypixel.hytale.server.core.modules.entity.teleport.PendingTeleport;
@@ -77,7 +76,7 @@ public final class IslandMobility {
         return section != null && section.get(site.x(), floor, site.z()) == pad;
     }
 
-    static Site departure(World world, IslandWorldGenerator islands, Vector3dc position, Consumer<String> tell) {
+    static Site departure(World world, IslandWorldGenerator islands, Vector3dc position, float yaw, Consumer<String> tell) {
         Site feet = underPlayer(position);
         int seed = (int) world.getWorldConfig().getSeed();
         var stations = islands.stations(seed, feet.x(), feet.z(), 160);
@@ -88,7 +87,9 @@ public final class IslandMobility {
             .filter(site -> present(world, site, islands.mobility().pad()))
             .min(Comparator.comparingDouble(site -> IslandSpawns.distanceSquared(site, position)));
         tell.accept(nearest.map(site -> "Use sobre o cristal branco da estação. Estação mais próxima: "
-            + site.x() + " / " + site.y() + " / " + site.z() + ".").orElse("Não há estação carregada por perto."));
+            + site.x() + " / " + site.y() + " / " + site.z() + " · "
+            + Wayfinding.describe(position, new Vector3d(site.x() + .5, site.y(), site.z() + .5), yaw,
+                "Estação", "Neste ponto")).orElse("Não há estação carregada por perto."));
         return null;
     }
 
@@ -122,12 +123,21 @@ public final class IslandMobility {
             return;
         }
         var transform = store.getComponent(ref, TransformComponent.getComponentType());
-        var velocity = store.getComponent(ref, Velocity.getComponentType());
-        if (transform == null || velocity == null || Math.abs(velocity.getClientVelocity().y()) > 1) return;
-        if (departure(world, islands, transform.getPosition(), tell) == null) return;
+        if (transform == null) return;
+        float yaw = Wayfinding.yaw(store, ref, transform);
+        if (departure(world, islands, transform.getPosition(), yaw, tell) == null) return;
 
-        var head = store.getComponent(ref, HeadRotation.getComponentType());
-        float yaw = head == null ? transform.getRotation().yaw() : head.getRotation().yaw();
+        launchFromStation(ref, store, islands, yaw, tell);
+    }
+
+    static void launchFromStation(Ref<EntityStore> ref, Store<EntityStore> store, IslandWorldGenerator islands,
+                                  float yaw, Consumer<String> tell) {
+        if (!islands.mobility().launch()) {
+            tell.accept("O impulso por estação está desligado neste mundo.");
+            return;
+        }
+        var velocity = store.getComponent(ref, Velocity.getComponentType());
+        if (velocity == null || Math.abs(velocity.getClientVelocity().y()) > 1) return;
         if (!Float.isFinite(yaw)) return;
         var state = store.ensureAndGetComponent(ref, PvPArenaPlugin.instance.mobilityState);
         long now = System.nanoTime();

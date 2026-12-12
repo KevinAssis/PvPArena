@@ -6,6 +6,7 @@ import java.util.SplittableRandom;
 
 import com.hypixel.hytale.math.util.ChunkUtil;
 import com.hypixel.hytale.component.Holder;
+import com.hypixel.hytale.server.core.asset.type.blocktype.config.BlockType;
 import com.hypixel.hytale.server.core.blocktype.component.BlockPhysics;
 import com.hypixel.hytale.server.core.prefab.PrefabStore;
 import com.hypixel.hytale.server.core.universe.world.storage.ChunkStore;
@@ -14,11 +15,10 @@ import com.hypixel.hytale.server.core.universe.world.worldgen.GeneratedBlockChun
 /** Immutable block data from the installed game prefabs. */
 record NativeTrees(List<List<Tree>> species, int reach, int height) {
     private static final String[][] PATHS = {
-        {"Oak/Stage_1/Oak_Stage1_001", "Oak/Stage_1/Oak_Stage1_002"},
-        {"Beech/Stage_1/Beech_Stage1_001", "Beech/Stage_1/Beech_Stage1_002"},
-        {"Maple/Stage_0/Maple_Stage0_001"},
-        {"Cedar/Stage_0/Cedar_Stage0_001", "Cedar/Stage_0/Cedar_Stage0_002"},
-        {"Birch/Stage_1/Birch_Stage1_001", "Birch/Stage_1/Birch_Stage1_002"}
+        {"Oak/Stage_2/Oak_Stage2_001", "Oak/Stage_2/Oak_Stage2_010"},
+        {"Beech/Stage_2/Beech_Stage2_001", "Beech/Stage_3/Beech_Stage3_001"},
+        {"Cedar/Stage_1/Cedar_Stage1_001", "Cedar/Stage_1/Cedar_Stage1_002"},
+        {"Birch/Stage_2/Birch_Stage2_001", "Birch/Stage_2/Birch_Stage2_002"}
     };
 
     private record Block(int x, int y, int z, int id, int rotation, int filler, int support) {}
@@ -36,7 +36,7 @@ record NativeTrees(List<List<Tree>> species, int reach, int height) {
         }
     }
 
-    static NativeTrees load() {
+    static NativeTrees load(int maxHeight) {
         var species = new ArrayList<List<Tree>>();
         int reach = 0;
         int height = 0;
@@ -53,18 +53,22 @@ record NativeTrees(List<List<Tree>> species, int reach, int height) {
                             block.supportValue()));
                     }
                 });
-                if (blocks.stream().noneMatch(b -> b.x() == 0 && b.y() == 0 && b.z() == 0)) {
-                    throw new IllegalArgumentException("Prefab sem tronco na âncora: " + path);
-                }
                 int width = blocks.stream().mapToInt(b -> Math.max(Math.abs(b.x()), Math.abs(b.z()))).max().orElseThrow();
                 int tall = blocks.stream().mapToInt(Block::y).max().orElseThrow() + 1;
+                if (tall > maxHeight) continue;
+                var base = blocks.stream().filter(b -> b.y() == 0).toList();
+                // A second ground contact could keep part of the tree standing after the cut.
+                if (base.size() != 1 || base.getFirst().x() != 0 || base.getFirst().z() != 0
+                    || !BlockType.getAssetMap().getAsset(base.getFirst().id()).getId().contains("_Trunk")) {
+                    throw new IllegalArgumentException("Prefab sem tronco único na âncora: " + path);
+                }
                 variants.add(new Tree(List.copyOf(blocks), width, tall));
                 reach = Math.max(reach, width);
                 height = Math.max(height, tall);
             }
-            species.add(List.copyOf(variants));
+            if (!variants.isEmpty()) species.add(List.copyOf(variants));
         }
-        return new NativeTrees(List.copyOf(species), reach, height);
+        return species.isEmpty() ? null : new NativeTrees(List.copyOf(species), reach, height);
     }
 
     Tree select(SplittableRandom random) {

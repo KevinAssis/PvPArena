@@ -12,7 +12,6 @@ import org.joml.Vector3dc;
 
 import com.hypixel.hytale.component.Store;
 import com.hypixel.hytale.server.core.entity.entities.player.hud.CustomUIHud;
-import com.hypixel.hytale.server.core.modules.entity.component.HeadRotation;
 import com.hypixel.hytale.server.core.modules.entity.component.TransformComponent;
 import com.hypixel.hytale.server.core.ui.Anchor;
 import com.hypixel.hytale.server.core.ui.Value;
@@ -24,6 +23,7 @@ import com.hypixel.hytale.server.core.universe.world.storage.EntityStore;
 import dev.pvparena.state.ArenaRace;
 import dev.pvparena.state.GameManager;
 import dev.pvparena.state.GameManager.ScoreEntry;
+import dev.pvparena.world.Wayfinding;
 
 public class Hud extends CustomUIHud {
     private static final String SCOREBOARD = layout("Hud.ui");
@@ -41,10 +41,6 @@ public class Hud extends CustomUIHud {
     private static final int MAX_HUD_ROWS = 14;
     private static final String LAYER = "dev.killnerdado.Hud";
     private static final Map<UUID, Hud> INSTANCES = new ConcurrentHashMap<>();
-    private static final String[] DIRECTIONS = {
-        "Em frente", "Frente à direita", "À direita", "Atrás à direita",
-        "Atrás", "Atrás à esquerda", "À esquerda", "Frente à esquerda"
-    };
 
     private String raceStatus = "";
     private String arenaGuide = "";
@@ -109,14 +105,11 @@ public class Hud extends CustomUIHud {
             String guide = "";
             if (target != null) {
                 var transform = store.getComponent(ref, TransformComponent.getComponentType());
-                var head = store.getComponent(ref, HeadRotation.getComponentType());
                 if (transform != null) {
-                    var position = transform.getPosition();
-                    float yaw = head == null ? transform.getRotation().yaw() : head.getRotation().yaw();
-                    guide = race.guideLabel(id)
-                        + directionToTarget(target.x() - position.x(), target.y() - position.y(), target.z() - position.z(),
-                            yaw, race.seekingArtifact(id))
-                        + " · " + Math.round(target.distance(position)) + " bl";
+                    boolean artifact = race.seekingArtifact(id);
+                    guide = race.guideLabel(id) + Wayfinding.describe(transform.getPosition(), target,
+                        Wayfinding.yaw(store, ref, transform), artifact ? "Artefato" : "Arena",
+                        artifact ? "Ponto de coleta" : "Centro da arena");
                 }
             }
             if (status.equals(hud.raceStatus) && guide.equals(hud.arenaGuide)) continue;
@@ -124,26 +117,6 @@ public class Hud extends CustomUIHud {
             hud.arenaGuide = guide;
             hud.update(false, new UICommandBuilder().set("#RaceStatus.Text", status).set("#ArenaGuide.Text", guide));
         }
-    }
-
-    static String directionToTarget(double dx, double dy, double dz, float yaw, boolean artifact) {
-        if (dx * dx + dz * dz < 1) {
-            if (artifact) {
-                if (dy >= 2) return "Artefato acima";
-                if (dy <= -2) return "Artefato abaixo";
-                return "Ponto de coleta";
-            }
-            if (dy >= 2) return "Arena acima";
-            if (dy <= -2) return "Arena abaixo";
-            return "Centro da arena";
-        }
-        if (!Float.isFinite(yaw)) return "";
-
-        // Hytale uses -Z as forward at yaw zero and turns toward -X as yaw increases.
-        double angle = Math.atan2(dx, -dz) + yaw;
-        int sector = Math.floorMod((int) Math.round(angle / (Math.PI / 4)), DIRECTIONS.length);
-        String height = dy >= 2 ? " · acima" : dy <= -2 ? " · abaixo" : "";
-        return DIRECTIONS[sector] + height;
     }
 
     static void appendRows(UICommandBuilder builder, String list, List<ScoreEntry> entries, int maxRows) {

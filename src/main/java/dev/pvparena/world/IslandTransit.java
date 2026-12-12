@@ -23,7 +23,6 @@ import com.hypixel.hytale.server.core.Message;
 import com.hypixel.hytale.server.core.command.system.AbstractCommand;
 import com.hypixel.hytale.server.core.command.system.CommandContext;
 import com.hypixel.hytale.server.core.command.system.arguments.system.FlagArg;
-import com.hypixel.hytale.server.core.modules.entity.component.HeadRotation;
 import com.hypixel.hytale.server.core.modules.entity.component.TransformComponent;
 import com.hypixel.hytale.server.core.modules.entity.damage.Damage;
 import com.hypixel.hytale.server.core.modules.entity.damage.DamageEventSystem;
@@ -95,12 +94,11 @@ public final class IslandTransit {
         }
         var transform = store.getComponent(ref, TransformComponent.getComponentType());
         if (transform == null) return;
-        var departure = IslandMobility.departure(world, islands, transform.getPosition(), tell);
+        float yaw = Wayfinding.yaw(store, ref, transform);
+        var departure = IslandMobility.departure(world, islands, transform.getPosition(), yaw, tell);
         if (departure == null) return;
         var arena = race.activeArena();
         Direction direction = requested == Direction.AUTOMATIC ? (arena == null ? Direction.AHEAD : Direction.ARENA) : requested;
-        var head = store.getComponent(ref, HeadRotation.getComponentType());
-        float yaw = head == null ? transform.getRotation().yaw() : head.getRotation().yaw();
         if (!Float.isFinite(yaw)) return;
         var aim = new Vector3d(-Math.sin(yaw), 0, -Math.cos(yaw));
         var settings = islands.mobility().travel();

@@ -47,7 +47,7 @@ Download the JAR from [GitHub Releases](https://github.com/KevinAssis/PvPArena/r
 
 Admins with `killnerdado.pvp.resetworld` can edit terrain rules and preview the seed from **Configuração avançada**. The editor can export and import named JSON profiles for rules and terrain. Replacing an existing profile requires confirmation. **Regerar terreno** discards generated chunks in the island instance and rebuilds them using the same seed. Back up builds you want to keep before using it.
 
-For saves using the earlier **PvP** build, close the world, replace the old JAR and enable **PvPArena**. The mod identifier changed from `KillNERDADO:PvP` to `PvPArena:PvPArena`. The world generator, terrain profiles and asset IDs retain their existing names. Trees in newly generated chunks use native block support data so cutting the base can bring the tree down.
+For saves using the earlier **PvP** build, close the world, replace the old JAR and enable **PvPArena**. The mod identifier changed from `KillNERDADO:PvP` to `PvPArena:PvPArena`. The world generator, terrain profiles and asset IDs retain their existing names. Newly generated chunks grow native trees that yield logs and fall when the base is cut. Click the transit crystal away from a station to see the closest loaded station’s direction, elevation and distance.
 
 ### Build
 
@@ -96,7 +96,7 @@ Baixe o JAR em [GitHub Releases](https://github.com/KevinAssis/PvPArena/releases
 
 Administradores com `killnerdado.pvp.resetworld` podem editar o terreno e visualizar a seed em **Configuração avançada**. O editor importa e exporta perfis JSON com regras e terreno. Sobrescrever um perfil existente exige confirmação. **Regerar terreno** descarta os chunks gerados na instância das ilhas e os recria com a mesma seed. Faça uma cópia das construções que quiser preservar antes de usar a opção.
 
-Para atualizar um mundo que usava o antigo **PvP**, feche o mundo, substitua o JAR anterior e habilite **PvPArena**. O identificador do mod mudou de `KillNERDADO:PvP` para `PvPArena:PvPArena`. O gerador, os perfis de terreno e os IDs dos assets mantêm os nomes usados nos mundos existentes. Árvores de chunks novos usam os dados nativos de sustentação para cair quando a base é cortada.
+Para atualizar um mundo que usava o antigo **PvP**, feche o mundo, substitua o JAR anterior e habilite **PvPArena**. O identificador do mod mudou de `KillNERDADO:PvP` para `PvPArena:PvPArena`. O gerador, os perfis de terreno e os IDs dos assets mantêm os nomes usados nos mundos existentes. As árvores de chunks novos rendem toras e caem ao cortar a base. Clique com o cristal de travessia fora de uma estação para ver a direção, a diferença de altura e a distância até a estação carregada mais próxima.
 
 ### Compilar
 
