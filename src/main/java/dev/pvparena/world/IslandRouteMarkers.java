@@ -50,6 +50,24 @@ public final class IslandRouteMarkers implements WorldMapManager.MarkerProvider 
 
     private static final class Snapshot {
         private long nextScan;
+        // Cache only generated candidates. Recheck live blocks and safety every scan.
+        private IslandWorldGenerator generator;
+        private int originX, originZ, originSeed;
+        private List<IslandWorldGenerator.Site> candidates;
+
+        List<IslandWorldGenerator.Site> sites(IslandWorldGenerator islands, int seed, int x, int z) {
+            if (!MatchNetwork.enabled()) return islands.stations(seed, x, z, 192);
+            if (generator != islands || originSeed != seed || candidates == null
+                || Math.abs(x - originX) > 32 || Math.abs(z - originZ) > 32) {
+                candidates = islands.stations(seed, x, z, 224);
+                generator = islands;
+                originX = x;
+                originZ = z;
+                originSeed = seed;
+            }
+            return candidates.stream().filter(site -> Math.abs(site.x() - x) <= 192
+                && Math.abs(site.z() - z) <= 192).toList();
+        }
         private volatile List<MapMarker> stations = List.of();
         private volatile Landmarks landmarks;
     }
@@ -88,7 +106,7 @@ public final class IslandRouteMarkers implements WorldMapManager.MarkerProvider 
         var pad = islands.mobility().pad();
         if (islands.mobility().mapMarkers() && pad != 0 && position.isFinite()) {
             int seed = (int) world.getWorldConfig().getSeed();
-            snapshot.stations = islands.stations(seed, (int) Math.floor(position.x()), (int) Math.floor(position.z()), 192)
+            snapshot.stations = snapshot.sites(islands, seed, (int) Math.floor(position.x()), (int) Math.floor(position.z()))
                 .stream().distinct().filter(site -> IslandMobility.present(world, site, pad) && IslandSpawns.safe(world, site))
                 .sorted(Comparator.comparingDouble(site -> IslandSpawns.distanceSquared(site, position)))
                 .limit(12).map(site -> new MapMarkerBuilder(

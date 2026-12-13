@@ -23,6 +23,7 @@ import com.hypixel.hytale.server.core.universe.world.storage.EntityStore;
 import dev.pvparena.state.ArenaRace;
 import dev.pvparena.state.GameManager;
 import dev.pvparena.state.GameManager.ScoreEntry;
+import dev.pvparena.world.MatchNetwork;
 import dev.pvparena.world.Wayfinding;
 
 public class Hud extends CustomUIHud {
@@ -42,6 +43,22 @@ public class Hud extends CustomUIHud {
     private static final String LAYER = "dev.killnerdado.Hud";
     private static final Map<UUID, Hud> INSTANCES = new ConcurrentHashMap<>();
 
+    private record Row(String name, String total, String health, String damage) {
+        static Row of(ScoreEntry score) {
+            return new Row(score.username(), GameManager.formatScore(score.score()),
+                percent(score.effects().healthPercent()), percent(score.effects().damagePercent()));
+        }
+
+        void write(UICommandBuilder builder, String row, Row previous) {
+            if (previous == null || !name.equals(previous.name)) builder.set(row + " #PlayerName.Text", name);
+            if (previous == null || !total.equals(previous.total)) builder.set(row + " #PlayerTotal.Text", total);
+            if (previous == null || !health.equals(previous.health)) builder.set(row + " #PlayerHealth.Text", health);
+            if (previous == null || !damage.equals(previous.damage)) builder.set(row + " #PlayerDamage.Text", damage);
+        }
+    }
+
+    private record Board(List<Row> rows, int raceHeight, int guideHeight) {}
+    private Board lastBoard;
     private String raceStatus = "";
     private String arenaGuide = "";
 
@@ -52,6 +69,7 @@ public class Hud extends CustomUIHud {
 
     @Override
     protected void build(@Nonnull UICommandBuilder builder) {
+        lastBoard = null;
         raceStatus = "";
         arenaGuide = "";
         builder.appendInline(null, SCOREBOARD);
@@ -83,12 +101,32 @@ public class Hud extends CustomUIHud {
         builder.setObject("#ArenaGuide.Anchor", guideRow);
         builder.set("#ArenaGuide.Visible", center != null);
         builder.setObject("#ScoreboardHud.Anchor", panel);
-        appendRows(builder, "#PlayerList", rows, MAX_HUD_ROWS);
+        var board = new Board(rows.stream().limit(MAX_HUD_ROWS).map(Row::of).toList(), raceHeight, guideHeight);
+        boolean optimize = MatchNetwork.enabled() && dev.pvparena.world.IslandTerrainReset.supports(world);
+        boolean built = false;
         for (PlayerRef player : world.getPlayerRefs()) {
             Hud hud = INSTANCES.get(player.getUuid());
-            if (hud != null) {
+            if (hud == null) continue;
+            var previous = optimize ? hud.lastBoard : null;
+            if (board.equals(previous)) continue;
+            if (previous != null && previous.raceHeight == raceHeight && previous.guideHeight == guideHeight
+                && previous.rows.size() == board.rows.size()) {
+                var delta = new UICommandBuilder();
+                for (int i = 0; i < board.rows.size(); i++) {
+                    board.rows.get(i).write(delta, "#PlayerList[" + i + "]", previous.rows.get(i));
+                }
+                hud.update(false, delta);
+            } else {
+                if (!built) {
+                    for (int i = 0; i < board.rows.size(); i++) {
+                        builder.appendInline("#PlayerList", SCORE_ROW);
+                        board.rows.get(i).write(builder, "#PlayerList[" + i + "]", null);
+                    }
+                    built = true;
+                }
                 hud.update(false, builder);
             }
+            hud.lastBoard = optimize ? board : null;
         }
         refreshArenaGuide(world, store, arena);
     }
@@ -121,13 +159,8 @@ public class Hud extends CustomUIHud {
 
     static void appendRows(UICommandBuilder builder, String list, List<ScoreEntry> entries, int maxRows) {
         for (int index = 0; index < Math.min(entries.size(), maxRows); index++) {
-            ScoreEntry score = entries.get(index);
             builder.appendInline(list, SCORE_ROW);
-            String row = list + "[" + index + "]";
-            builder.set(row + " #PlayerName.Text", score.username());
-            builder.set(row + " #PlayerTotal.Text", GameManager.formatScore(score.score()));
-            builder.set(row + " #PlayerHealth.Text", percent(score.effects().healthPercent()));
-            builder.set(row + " #PlayerDamage.Text", percent(score.effects().damagePercent()));
+            Row.of(entries.get(index)).write(builder, list + "[" + index + "]", null);
         }
     }
 
