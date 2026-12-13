@@ -51,6 +51,12 @@ public final class HuntContracts extends AbstractCommand {
         });
     }
 
+    static boolean available(PvPConfig config, IslandFauna.Rules fauna, String id) {
+        return config.creatureDistance() > 0 && (fauna.regionSize() == 0
+            || (fauna.hostileChance() < 1 && fauna.calm().contains(id))
+            || (fauna.hostileChance() > 0 && fauna.hostile().contains(id)));
+    }
+
     private static final class Accept extends AbstractCommand {
         private final RequiredArg<String> species = withRequiredArg("criatura", "ID exibido no guia de caça", ArgTypes.STRING);
 
@@ -72,10 +78,8 @@ public final class HuntContracts extends AbstractCommand {
                 String id = context.get(species);
                 var fauna = islands.fauna();
                 var creature = IslandCreatures.catalog().stream().filter(c -> c.id().equalsIgnoreCase(id) && c.eligible())
-                    .filter(c -> fauna.regionSize() == 0 || (fauna.hostileChance() < 1 && fauna.calm().contains(c.id()))
-                        || (fauna.hostileChance() > 0 && fauna.hostile().contains(c.id())))
-                    .findFirst().orElse(null);
-                if (creature == null || config.creatureDistance() == 0) {
+                    .filter(c -> available(config, fauna, c.id())).findFirst().orElse(null);
+                if (creature == null) {
                     context.sendMessage(Message.raw("A espécie está fora do sorteio atual. Consulte /pvpcaca <ID>."));
                     return;
                 }

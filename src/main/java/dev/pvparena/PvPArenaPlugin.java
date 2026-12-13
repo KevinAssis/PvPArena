@@ -38,7 +38,9 @@ import dev.pvparena.events.DamageModifier;
 import dev.pvparena.persistencia.Pontuacao;
 import dev.pvparena.persistencia.PvPConfig;
 import dev.pvparena.state.GameManager;
+import dev.pvparena.state.MatchHistory;
 import dev.pvparena.state.MatchTeams;
+import dev.pvparena.world.BotCombatLog;
 import dev.pvparena.world.MatchBots;
 import dev.pvparena.world.IslandHunters;
 import dev.pvparena.world.HunterAttack;
@@ -80,6 +82,7 @@ public class PvPArenaPlugin extends JavaPlugin {
     public ComponentType<EntityStore, IslandHunters.Stats> hunterStatsType;
     public ComponentType<EntityStore, dev.pvparena.world.IslandEncounters.Guardian> guardianType;
     public ResourceType<EntityStore, dev.pvparena.world.IslandEncounters> encountersType;
+    public ResourceType<EntityStore, MatchHistory> historyType;
     public ResourceType<EntityStore, MatchTeams> teamsType;
     public ComponentType<EntityStore, IslandFall.Resistance> islandFallResistance;
     public ComponentType<EntityStore, IslandMobility.State> mobilityState;
@@ -104,6 +107,7 @@ public class PvPArenaPlugin extends JavaPlugin {
         this.getEntityStoreRegistry().registerSystem(new ArenaRace.Clock());
         this.getEntityStoreRegistry().registerSystem(new MatchBots.Clock());
         this.getEntityStoreRegistry().registerSystem(new MatchBots.Retaliation());
+        this.getEntityStoreRegistry().registerSystem(new BotCombatLog.Hits());
         this.getEntityStoreRegistry().registerSystem(new MatchBots.PreserveOnUnload());
         getEntityStoreRegistry().registerSystem(new IslandHunters.Brain());
         getEntityStoreRegistry().registerSystem(new IslandHunters.FilterDamage());
@@ -168,6 +172,8 @@ public class PvPArenaPlugin extends JavaPlugin {
         botBodyType = getEntityStoreRegistry().registerComponent(MatchBots.Body.class, MatchBots.Body::new);
         hunterSearchType = getEntityStoreRegistry().registerComponent(IslandHunters.Search.class, IslandHunters.Search::new);
         hunterStatsType = getEntityStoreRegistry().registerComponent(IslandHunters.Stats.class, "PvPHunterStats", IslandHunters.Stats.CODEC);
+        historyType = getEntityStoreRegistry().registerResource(MatchHistory.class, "PvPMatchHistory", MatchHistory.CODEC);
+        getEntityStoreRegistry().registerSystem(new MatchHistory.Capture());
         teamsType = getEntityStoreRegistry().registerResource(MatchTeams.class, "PvPTeams", MatchTeams.CODEC);
         getCommandRegistry().registerCommand(new MatchTeams.Command());
         getCommandRegistry().registerCommand(new StandingsCommand());
@@ -180,6 +186,13 @@ public class PvPArenaPlugin extends JavaPlugin {
         this.getEventRegistry().registerGlobal(AddWorldEvent.class, event -> {
             var world = event.getWorld();
             if (IslandTerrainReset.supports(world)) {
+                // Older island templates marked the entire world for deletion on removal.
+                var settings = world.getWorldConfig();
+                if (settings.isDeleteOnRemove() || settings.isDeleteOnUniverseStart()) {
+                    settings.setDeleteOnRemove(false);
+                    settings.setDeleteOnUniverseStart(false);
+                    settings.markChanged();
+                }
                 world.getWorldMapManager().getMarkerProviders().remove("playerIcons", OtherPlayersMarkerProvider.INSTANCE);
                 world.getWorldMapManager().addMarkerProvider("pvpRoute", new IslandRouteMarkers(world));
             }

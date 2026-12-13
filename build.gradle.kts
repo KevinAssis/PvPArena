@@ -24,6 +24,9 @@ val hytaleServerJar = providers.gradleProperty("hytaleServerJar")
 
 dependencies {
     compileOnly(files(hytaleServerJar))
+    testImplementation(files(hytaleServerJar))
+    testImplementation("org.junit.jupiter:junit-jupiter:5.12.2")
+    testRuntimeOnly("org.junit.platform:junit-platform-launcher:1.12.2")
     compileOnly("org.projectlombok:lombok:1.18.38")
     annotationProcessor("org.projectlombok:lombok:1.18.38")
 }
@@ -42,4 +45,8 @@ tasks.named<JavaCompile>("compileJava") {
 
 tasks.jar {
     from("LICENSE")
+}
+
+tasks.test {
+    useJUnitPlatform()
 }

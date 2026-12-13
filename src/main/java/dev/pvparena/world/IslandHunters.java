@@ -154,6 +154,9 @@ public final class IslandHunters {
         private float nextThink = ThreadLocalRandom.current().nextFloat();
         private double lostFor;
         private double visitFor;
+        private double scanIn;
+        private double closingSpeed;
+        private Vector3d predicted;
         private Ref<EntityStore> target;
         private Vector3d lastSeen;
         private Vector3d destination;
@@ -182,6 +185,7 @@ public final class IslandHunters {
             var search = chunk.getComponent(index, PvPArenaPlugin.instance.hunterSearchType);
             search.nextThink -= dt;
             search.lostFor += dt;
+            search.scanIn -= dt;
             search.visitFor -= dt;
             search.guardCooldown -= dt;
             search.guardTime -= dt;
@@ -199,26 +203,44 @@ public final class IslandHunters {
             }
 
             var config = GameManager.getConfig(store);
-            if (!canAttack(store, search.target, config)) {
-                search.target = acquire(store, actor, position, sight, config);
-                search.lastSeen = null;
+            boolean valid = canAttack(store, search.target, config);
+            if (!valid || search.scanIn <= 0) {
+                search.scanIn = .6;
+                var chosen = acquire(store, actor, position, sight, config, valid ? search.target : null);
+                // Retain the last observed route, never a live tracking reference to an unseen victim.
+                if ((!valid && search.target != null) || (chosen != null && !chosen.equals(search.target))) {
+                    search.lastSeen = null;
+                    search.predicted = null;
+                    search.closingSpeed = 0;
+                }
+                search.target = chosen;
             }
             var target = search.target == null ? null : store.getComponent(search.target, TransformComponent.getComponentType());
             boolean visible = target != null && position.distanceSquared(target.getPosition()) <= SIGHT_RANGE * SIGHT_RANGE
                 && sight.hasLineOfSight(actor, search.target, store);
             if (visible) {
+                predictEscape(world, search, position, target.getPosition());
                 search.lastSeen = new Vector3d(target.getPosition());
                 search.lostFor = 0;
                 search.visitFor = 0;
             }
             double distance = visible ? position.distance(target.getPosition()) : Double.POSITIVE_INFINITY;
-            updateCombat(actor, buffer, search, marked, distance, cadence);
+            boolean incoming = search.closingSpeed > 2.5 && distance <= 6.5;
+            var previousMode = search.combat;
+            var previousTarget = search.combatTarget;
+            updateCombat(actor, buffer, search, marked, distance, cadence, incoming);
+            if (config.extras().botCombatLog() && (previousMode != search.combat || previousTarget != search.combatTarget)) {
+                BotCombatLog.hunterDecision(actor, search.combatTarget, search.combat.name());
+            }
 
             int seed = (int) world.getWorldConfig().getSeed();
             var race = ArenaRace.get(store);
             Vector3dc goal;
-            if (visible || (search.lastSeen != null && search.lostFor < 12 && position.distanceSquared(search.lastSeen) > 4)) {
-                goal = search.lastSeen;
+            // When a visible runner is beyond bow range, lead the chase along the observed route.
+            boolean pursuing = !visible || (search.combat == Combat.IDLE && search.closingSpeed < -1.5);
+            var trail = pursuing && search.predicted != null ? search.predicted : search.lastSeen;
+            if (visible || (trail != null && search.lostFor < 12 && position.distanceSquared(trail) > 4)) {
+                goal = trail;
             } else {
                 boolean arenaExpired = search.destinationArena != null && (search.destinationArena != race.activeArena()
                     || estimatedArrival(position, search.destination) >= race.secondsRemaining());
@@ -235,15 +257,34 @@ public final class IslandHunters {
         }
     }
 
+    private static void predictEscape(World world, Search search, Vector3d position, Vector3d observed) {
+        search.predicted = null;
+        search.closingSpeed = 0;
+        if (search.lastSeen == null || search.lostFor < .04 || search.lostFor > .8) return;
+        var velocity = new Vector3d(observed).sub(search.lastSeen).div(search.lostFor);
+        velocity.y = 0;
+        double speed = velocity.length();
+        if (speed < 1 || speed > 10) return;
+        search.closingSpeed = (position.distance(search.lastSeen) - position.distance(observed)) / search.lostFor;
+        if (search.closingSpeed < -1.5 && position.distanceSquared(observed) > 19 * 19) {
+            search.predicted = BotCombat.cutoff(world, position, observed, velocity);
+            if (search.predicted != null) return;
+        }
+        var ahead = new Vector3d(observed).fma(Math.min(.8, 3 / speed), velocity);
+        if (IslandSpawns.safe(world, BotHookshot.site(ahead)) && BotCombat.canApproach(world, observed, ahead)) {
+            search.predicted = ahead;
+        }
+    }
+
     private static void updateCombat(Ref<EntityStore> actor, CommandBuffer<EntityStore> buffer, Search search, MarkedEntitySupport marked,
-                                     double distance, int cadence) {
+                                     double distance, int cadence, boolean incoming) {
         var next = Combat.IDLE;
         var hotbar = buffer.getComponent(actor, InventoryComponent.Hotbar.getComponentType());
         var utility = buffer.getComponent(actor, InventoryComponent.Utility.getComponentType());
         var melee = firstItem(hotbar);
         var shield = firstItem(utility);
         boolean hasShield = !ItemStack.isEmpty(shield) && HunterSettings.shield(shield.getItem());
-        if (distance < (search.combat.melee() ? MELEE_EXIT : MELEE_ENTER)) {
+        if (incoming || distance < (search.combat.melee() ? MELEE_EXIT : MELEE_ENTER)) {
             if (!search.combat.melee()) search.guardCooldown = (float) CombatCadence.interval(1.4, cadence);
             boolean daggers = !ItemStack.isEmpty(melee) && HunterSettings.dagger(melee.getItem());
             if (search.combat.guarding()) {
@@ -300,7 +341,7 @@ public final class IslandHunters {
     }
 
     private static Ref<EntityStore> acquire(Store<EntityStore> store, Ref<EntityStore> actor, Vector3d position,
-                                            PositionCache sight, PvPConfig config) {
+                                            PositionCache sight, PvPConfig config, Ref<EntityStore> current) {
         var nearby = SpatialResource.<EntityStore>getThreadLocalReferenceList();
         nearby.clear();
         IslandSpawns.collectNearby(store, position, SIGHT_RANGE, nearby,
@@ -312,12 +353,24 @@ public final class IslandHunters {
             var transform = store.getComponent(ref, TransformComponent.getComponentType());
             if (transform == null) continue;
             double distance = position.distanceSquared(transform.getPosition());
+            if (distance >= SIGHT_RANGE * SIGHT_RANGE) continue;
+            var stats = store.getComponent(ref, EntityStatMap.getComponentType());
+            var hp = stats == null ? null : stats.get(DefaultEntityStatTypes.getHealth());
+            double fraction = hp == null ? 1 : hp.get() / Math.max(1, hp.getMax());
+            var hand = InventoryComponent.getItemInHand(store, ref);
+            boolean bow = BotCombat.rangedWeapon(hand);
+            distance = targetCost(Math.sqrt(distance), fraction, bow, ref.equals(current));
             if (distance < nearest && sight.hasLineOfSight(actor, ref, store)) {
                 nearest = distance;
                 best = ref;
             }
         }
         return best;
+    }
+
+    static double targetCost(double distance, double health, boolean bow, boolean current) {
+        return distance - (distance <= MELEE_ENTER ? 10 : 0) - (1 - Math.clamp(health, 0, 1)) * 7
+            - (bow && distance <= 19 ? 3 : 0) - (current ? 2 : 0);
     }
 
     private static Vector3d patrol(World world, Store<EntityStore> store, IslandWorldGenerator generator, int seed,

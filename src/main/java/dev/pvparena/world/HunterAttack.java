@@ -8,8 +8,10 @@ import com.hypixel.hytale.server.npc.corecomponents.combat.ActionAttack;
 import com.hypixel.hytale.server.npc.corecomponents.combat.builders.BuilderActionAttack;
 import com.hypixel.hytale.server.npc.instructions.ExecutionSupport;
 import com.hypixel.hytale.server.npc.sensorinfo.InfoProvider;
+import com.hypixel.hytale.server.npc.util.AimingData;
 
 import dev.pvparena.PvPArenaPlugin;
+import dev.pvparena.state.GameManager;
 
 public final class HunterAttack extends ActionAttack {
     private int cadence;
@@ -21,7 +23,15 @@ public final class HunterAttack extends ActionAttack {
     @Override
     public boolean execute(Ref<EntityStore> actor, ExecutionSupport support, InfoProvider target, double dt, Store<EntityStore> store) {
         cadence = IslandHunters.combatSpeed(store.getComponent(actor, PvPArenaPlugin.instance.hunterStatsType));
-        return super.execute(actor, support, target, dt, store);
+        // ActionAttack can also return true when a friendly NPC blocks the shot.
+        var combat = support.getCombatSupport();
+        boolean observe = GameManager.getConfig(store).extras().botCombatLog() && !combat.isExecutingAttack();
+        boolean result = super.execute(actor, support, target, dt, store);
+        if (observe && combat.isExecutingAttack()) {
+            var aim = target.getPassedExtraInfo(AimingData.class);
+            BotCombatLog.attack(actor, aim == null ? null : aim.getTarget(), "hunter");
+        }
+        return result;
     }
 
     @Override

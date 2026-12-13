@@ -217,6 +217,7 @@ public final class GameManager {
     private static void beginGame(World world, Store<EntityStore> store, PvPConfig config) {
         ArenaRace.get(store).reset();
         config.matchId(UUID.randomUUID());
+        MatchHistory.get(store).clear();
         config.iniciado(true);
         MatchBots.get(store).begin(store, config.matchId());
         MatchTeams.get(store).begin(store, config);

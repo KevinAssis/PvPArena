@@ -18,7 +18,7 @@ public final class IslandProcessingBench extends BenchSystems.ProcessingBenchTic
     public void tick(float dt, int index, ArchetypeChunk<ChunkStore> chunk, Store<ChunkStore> store,
                      CommandBuffer<ChunkStore> commands) {
         var world = store.getExternalData().getWorld();
-        if (!IslandTerrainReset.supports(world)) {
+        if (!(world.getChunkStore().getGenerator() instanceof IslandWorldGenerator)) {
             super.tick(dt, index, chunk, store, commands);
             return;
         }

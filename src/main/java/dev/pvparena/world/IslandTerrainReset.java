@@ -36,7 +36,7 @@ import dev.pvparena.state.GameManager;
 public final class IslandTerrainReset {
     private static final HytaleLogger LOGGER = HytaleLogger.forEnclosingClass();
     private static final Set<World> RESETTING = ConcurrentHashMap.newKeySet();
-    static final String INSTANCE = "PvP_Ilhas";
+    public static final String INSTANCE = "PvP_Ilhas";
     public static final String PERMISSION = "killnerdado.pvp.resetworld";
 
     private IslandTerrainReset() {}

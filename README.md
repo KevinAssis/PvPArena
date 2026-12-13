@@ -28,19 +28,25 @@ PvPArena is a server-side PvP mod for Hytale. A match starts with players spread
 - **Wildlife and encounters.** Hunters are wandering creatures with configurable equipment, health, damage and combat speed. Choose whether they pursue human players only or also player bots. The world can also generate other wildlife, hunting contracts, arena guardians with shared rewards and scrap merchants.
 - **World generation and travel.** Configure island shapes, layers, biomes, bridges, caves, ores, sky mazes, support pillars, workshops, vegetation, water, lava and loot. Hookshot anchors along bridges and island edges, launch pads, gliders and a crystal-based transit network connect destinations. The map can show discovered arenas, workshops and stations.
 
+### Team tactics and score history
+
+Bots can escort artifact carriers, cover retreats, flank rivals and share control of the arena. They can craft Enrage and Poison Imbue at powered goblin workbenches. With combat logging enabled, run `python3 scripts/bot-combat.py server.log` to review attacks, rune activations and assists.
+
+In `/pvphistorico`, use the top buttons to switch participants and the bottom buttons to browse events. The history includes players who left and remains available until the next match starts.
+
 ### Install and start a match
 
 Download the JAR from [GitHub Releases](https://github.com/KevinAssis/PvPArena/releases).
 
 1. Put the JAR in `UserData/Mods` for a local world, or in the dedicated server's `mods/` folder. Enable **PvPArena** for the local world and restart the server after updating the JAR. Development and gameplay checks used the Hytale 0.8 series, including 0.8.1.
-2. In-game, run `/instance spawn PvP_Ilhas` with permission to spawn instances. Players can use `/ilhas` to enter an available instance.
+2. Run `/ilhas` to enter an open or saved instance. If none exists, a server operator (OP) can create it with the same command. The islands and match settings persist across restarts. Use `/instance spawn PvP_Ilhas` to create a separate instance.
 3. Open `/pvp`, choose the rules and start the match. Most in-game menus and commands are currently in Brazilian Portuguese.
 
 | Command | Use |
 | --- | --- |
 | `/pvp` | Open the match and configuration menu |
 | `/ilhas` | Enter the floating islands |
-| `/pvpplacar` · `/pvphistorico` | View the standings and your score history |
+| `/pvpplacar` · `/pvphistorico` | View standings and full match score histories for players and bots |
 | `/pvptime <number>` · `/pvpvotar` | Choose a team in manual mode or vote to end the match |
 | `/pvpcaca` · `/pvpcontrato` | Look up creature information and hunting contracts |
 | `/pvpimpulso` · `/pvprota` | Launch from a station or travel between stations |
@@ -77,19 +83,25 @@ PvPArena é um mod de servidor para partidas PvP no Hytale. A partida começa co
 - **Fauna e encontros.** Caçadores são criaturas errantes com equipamento, vida, dano e cadência configuráveis. Podem perseguir só humanos ou também bots jogadores. O mundo também pode gerar fauna, contratos de caça, guardiões de arena com saque compartilhado e mercadores de sucata.
 - **Geração e travessia.** Configure forma das ilhas, camadas, biomas, pontes, cavernas, minérios, labirintos elevados, pilares, oficinas, vegetação, água, lava e saque. Âncoras de gancho em pontes e bordas de ilhas, estações de impulso, planadores e um cristal de travessia conectam locais. O mapa pode mostrar arenas, oficinas e estações descobertas.
 
+### Táticas de equipe e histórico de pontos
+
+Os bots podem escoltar portadores do artefato, cobrir retiradas, flanquear rivais e dividir a defesa da arena. Podem fabricar Fúria e veneno em bancadas goblins com energia. Com o registro de combate ligado, use `python3 scripts/bot-combat.py server.log` para conferir ataques, ativações de runas e apoio aos aliados.
+
+Em `/pvphistorico`, os botões superiores trocam o participante e os inferiores percorrem os eventos. O histórico inclui quem saiu e fica disponível até começar a próxima partida.
+
 ### Instalar e iniciar uma partida
 
 Baixe o JAR em [GitHub Releases](https://github.com/KevinAssis/PvPArena/releases).
 
 1. Coloque o JAR em `UserData/Mods` para um mundo local ou em `mods/` no servidor dedicado. Habilite **PvPArena** no mundo local e reinicie o servidor depois de atualizar o JAR. A série 0.8 do Hytale foi usada para o desenvolvimento e os testes, incluindo a versão 0.8.1.
-2. No jogo, execute `/instance spawn PvP_Ilhas` com permissão para criar instâncias. Os jogadores podem usar `/ilhas` para entrar numa instância disponível.
+2. Use `/ilhas` para entrar nas ilhas abertas ou salvas. Se nenhuma instância existir, um operador (OP) pode criá-la com o mesmo comando. As ilhas e as configurações da partida persistem entre sessões. Use `/instance spawn PvP_Ilhas` para criar uma instância separada.
 3. Abra `/pvp`, escolha as regras e inicie a partida.
 
 | Comando | Uso |
 | --- | --- |
 | `/pvp` | Abrir o menu da partida e das configurações |
 | `/ilhas` | Entrar nas ilhas flutuantes |
-| `/pvpplacar` · `/pvphistorico` | Ver a classificação e seu histórico de pontos |
+| `/pvpplacar` · `/pvphistorico` | Ver o placar e o histórico completo da partida para humanos e bots |
 | `/pvptime <número>` · `/pvpvotar` | Escolher o time no modo manual ou votar pelo fim da partida |
 | `/pvpcaca` · `/pvpcontrato` | Consultar criaturas e contratos de caça |
 | `/pvpimpulso` · `/pvprota` | Usar uma estação de impulso ou viajar entre estações |

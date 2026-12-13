@@ -38,6 +38,7 @@ public final class MatchExtras {
         .append(new KeyedCodec<>("VendorChance", Codec.DOUBLE), MatchExtras::vendorChance, MatchExtras::vendorChance).add()
         .append(new KeyedCodec<>("BotCount", Codec.INTEGER), MatchExtras::botCount, MatchExtras::botCount).add()
         .append(new KeyedCodec<>("BotDifficulty", Codec.INTEGER), MatchExtras::botDifficulty, MatchExtras::botDifficulty).add()
+        .append(new KeyedCodec<>("BotCombatLog", Codec.BOOLEAN), MatchExtras::botCombatLog, MatchExtras::botCombatLog).add()
         .append(new KeyedCodec<>("BotAggression", Codec.INTEGER), MatchExtras::botAggression, MatchExtras::botAggression).add()
         .append(new KeyedCodec<>("BotHealthPercent", Codec.INTEGER), MatchExtras::botHealthPercent, MatchExtras::botHealthPercent).add()
         .append(new KeyedCodec<>("BotDamagePercent", Codec.INTEGER), MatchExtras::botDamagePercent, MatchExtras::botDamagePercent).add()
@@ -78,6 +79,7 @@ public final class MatchExtras {
     private double vendorChance = .4;
     private int botCount;
     private int botDifficulty = 3;
+    private boolean botCombatLog;
     private int botAggression = 50;
     private int botHealthPercent;
     private int botDamagePercent;
