@@ -118,8 +118,27 @@ class BotStrategyTest {
             assertEquals(3, legacy.botDifficulty());
             assertEquals(0, legacy.botDamagePercent());
         }
-        extras.botDifficulty(6);
+        assertEquals(50, extras.botAttackBias());
+        extras.botDifficulty(10);
+        extras.guardians(false);
+        extras.hunts(false);
+        extras.validate();
+        extras.botAttackBias(101);
         assertThrows(IllegalArgumentException.class, extras::validate);
+        extras.botAttackBias(50);
+        extras.botDifficulty(11);
+        assertThrows(IllegalArgumentException.class, extras::validate);
+    }
+
+    @Test void attackBiasShiftsRiskWithoutChangingTheDefaultThreshold() {
+        var own = new BotCombat.Profile(20, 1, 1);
+        var rival = new BotCombat.Profile(32, 1, 1);
+        assertTrue(own.outmatchedBy(rival, 50, 0, 100));
+        assertTrue(own.outmatchedBy(rival, 50, 25, 0));
+        assertFalse(own.outmatchedBy(rival, 50, 50, 0));
+        assertTrue(own.outmatchedBy(rival, 0, 50, 0));
+        assertFalse(own.outmatchedBy(rival, 0, 50, 10));
+        assertFalse(own.outmatchedBy(rival, 0, 100, 0));
     }
 
     @Test void supplyBudget() {

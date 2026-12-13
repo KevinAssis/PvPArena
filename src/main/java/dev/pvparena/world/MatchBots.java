@@ -117,6 +117,7 @@ public final class MatchBots implements Resource<EntityStore> {
         private transient double breakoutUntil;
         private transient Vector3d targetSample;
         private transient double targetSampleAt;
+        private transient double targetSampleDistance;
         private transient Vector3d lastSeen;
         private transient double lastSeenAt;
         private transient double withdrawingUntil;
@@ -336,8 +337,9 @@ public final class MatchBots implements Resource<EntityStore> {
             }
             bot.runes.verifyCast(store, bot.ref, time);
             if (time < bot.thinkAt) continue;
-            int difficulty = Math.clamp(config.extras().botDifficulty(), 1, 5);
-            bot.thinkAt = time + (1.15 - difficulty * .15) * ThreadLocalRandom.current().nextDouble(.85, 1.15);
+            int difficulty = Math.clamp(config.extras().botDifficulty(), 1, 10);
+            int baseDifficulty = Math.min(difficulty, 5);
+            bot.thinkAt = time + (1.15 - baseDifficulty * .15) * ThreadLocalRandom.current().nextDouble(.85, 1.15);
             remaining--;
             decide(world, store, bot, config, difficulty);
         }
@@ -459,6 +461,10 @@ public final class MatchBots implements Resource<EntityStore> {
     }
 
     private void decide(World world, Store<EntityStore> store, Bot bot, PvPConfig config, int difficulty) {
+        int baseDifficulty = Math.min(difficulty, 5);
+        bot.equipment.efficient = difficulty >= 6;
+        bot.equipment.working = false;
+        int attackBias = config.extras().botAttackBias();
         var actor = bot.ref;
         var transform = store.getComponent(actor, TransformComponent.getComponentType());
         var marked = MarkedEntitySupport.get(actor, store);
@@ -501,7 +507,7 @@ public final class MatchBots implements Resource<EntityStore> {
         boolean committed = plan.stayOnCourse() && !rearming;
         if (committed) bot.equipment.interrupt(time);
         var encounter = breakout(store, bot, config, transform);
-        if (encounter == null) encounter = reaction(store, bot, config, transform);
+        if (encounter == null) encounter = reaction(store, bot, config, transform, difficulty);
         Support support = null;
         String assignment = null;
         if (MatchTeams.enabled(config) && MatchTeams.get(store).team(bot.id) != 0) {
@@ -511,7 +517,7 @@ public final class MatchBots implements Resource<EntityStore> {
                 assignment = goal.equals(arena.center()) ? "anchor" : "flank";
             }
             if (encounter == null && (!needsWeapon || canShoot) && config.extras().botAggression() > 0
-                && !arena.carryingArtifact(bot.id) && (!committed || plan.hold() || arena.seekingArtifact(bot.id))) {
+                && attackBias > 0 && !arena.carryingArtifact(bot.id) && (!committed || plan.hold() || arena.seekingArtifact(bot.id))) {
                 support = support(store, bot, config, transform, arena, plan, committed);
                 if (support != null) {
                     if (support.enemy != null) {
@@ -538,7 +544,7 @@ public final class MatchBots implements Resource<EntityStore> {
         bot.helpUntil = bot.thinkAt + .3;
         boolean defending = encounter != null;
         if (!defending) encounter = chooseEncounter(store, bot, config, transform, plan, difficulty, standing, canShoot);
-        if (needsWeapon && !canShoot && !defending && encounter != null && !encounter.retreat()) {
+        if (attackBias < 100 && needsWeapon && !canShoot && !defending && encounter != null && !encounter.retreat()) {
             // Two unarmed rivals sitting on the same objective would otherwise block each other indefinitely.
             if (!committed || position.distanceSquared(store.getComponent(encounter.target(),
                     TransformComponent.getComponentType()).getPosition()) > 2.65 * 2.65) encounter = null;
@@ -567,7 +573,7 @@ public final class MatchBots implements Resource<EntityStore> {
                 bot.thinkAt = Math.min(bot.thinkAt, time + .16);
             }
             boolean stalled = bot.retreatProgress.stalled(position, escape, time);
-            boolean canCounter = defending || config.extras().botAggression() > 0;
+            boolean canCounter = attackBias > 0 && (defending || config.extras().botAggression() > 0);
             var counter = canCounter && (escape == null || stalled)
                 ? counterTarget(world, store, bot, config, position, threats) : null;
             if (counter == null) {
@@ -578,9 +584,9 @@ public final class MatchBots implements Resource<EntityStore> {
                     var enemy = threats.getFirst().position();
                     double range = position.distanceSquared(enemy);
                     if (time >= bot.hitAt && range <= 2.65 * 2.65) {
-                        strike(store, bot, target, difficulty, config.extras().botCombatSpeedPercent());
+                        strike(store, bot, target, baseDifficulty, config.extras().botCombatSpeedPercent());
                     } else if (time >= bot.hitAt && canShoot && range > 4.5 * 4.5 && range < 21 * 21) {
-                        shoot(world, store, bot, target, position, enemy, difficulty, config.extras().botCombatSpeedPercent());
+                        shoot(world, store, bot, target, position, enemy, baseDifficulty, config.extras().botCombatSpeedPercent());
                     }
                     bot.thinkAt = BotCombat.nextCheck(time, bot.thinkAt, bot.hitAt, Math.sqrt(range));
                 }
@@ -603,13 +609,13 @@ public final class MatchBots implements Resource<EntityStore> {
         var detour = new BotEquipment.Detour(priority > .2 ? goal : null, budget);
         Vector3dc gearGoal = null;
         if (target != null && !defending && !committed && priority < 2.75
-            && bot.equipment.finishes > time && !Competitor.belongs(target, store)
+            && (bot.equipment.finishes > time || (difficulty >= 6 && bot.equipment.plan != null)) && !Competitor.belongs(target, store)
             && (bot.equipment.plan != null || !BotEquipment.armed(store, actor))) {
             var opponent = store.getComponent(target, TransformComponent.getComponentType());
             var npc = store.getComponent(target, NPCComponent.getComponentType());
             boolean immediateDanger = position.distanceSquared(opponent.getPosition()) <= 12 * 12
                 && (Competitor.belongs(target, store) || (npc != null && IslandHunters.ROLE.equals(npc.getRoleName())));
-            if (!immediateDanger) {
+            if (!immediateDanger && (difficulty < 6 || position.distanceSquared(opponent.getPosition()) > 16)) {
                 gearGoal = BotEquipment.lookForSupplies(world, store, actor, position, bot.equipment, time,
                     config.extras().botMining(), config.extras().botRanged(), detour);
                 if (gearGoal != null) target = null;
@@ -625,7 +631,12 @@ public final class MatchBots implements Resource<EntityStore> {
             double distance = position.distanceSquared(targetPosition);
             int cadence = config.extras().botCombatSpeedPercent();
             if (distance < 21 * 21 && (distance <= 4.5 * 4.5 || config.extras().botRanged())) {
-                bot.thinkAt = Math.min(bot.thinkAt, time + CombatCadence.interval(.48 - difficulty * .045, cadence));
+                double interval = CombatCadence.interval(.48 - baseDifficulty * .045, cadence);
+                if (difficulty >= 6 && distance <= 4.5 * 4.5 && time >= bot.hitAt) {
+                    // Check the approach again before giving away the first hit at the edge of melee reach.
+                    interval = Math.min(interval, .065);
+                }
+                bot.thinkAt = Math.min(bot.thinkAt, time + interval);
             }
             boolean bowRange = canShoot && distance > 4.5 * 4.5 && distance < 21 * 21;
             if (bowRange && target.equals(previousTarget) && bot.targetSample != null) {
@@ -640,6 +651,7 @@ public final class MatchBots implements Resource<EntityStore> {
             if (rival != null && target.equals(previousTarget) && bot.targetSample != null) {
                 double dt = time - bot.targetSampleAt;
                 rival.motion(time, dt, fleeing, BotCombat.closingFast(position, bot.targetSample, targetPosition, dt));
+                if (difficulty >= 10) rival.trackPursuit(time, dt, Math.sqrt(distance) - bot.targetSampleDistance);
             }
             boolean chase = !committed && rival != null && rival.running(time);
             String guardSlot = !needsWeapon && distance <= 16 * 16 ? guardSlot(store, actor) : null;
@@ -662,16 +674,32 @@ public final class MatchBots implements Resource<EntityStore> {
             boolean defend = !committed && !fleeing && guardSlot != null && distance <= 2.65 * 2.65;
             boolean incoming = !committed && guardSlot != null && time >= bot.guardAfter
                 && distance > 2.65 * 2.65 && distance < 3.4 * 3.4 && target.equals(previousTarget)
-                && bot.targetSample != null && BotCombat.closingFast(position, bot.targetSample, targetPosition, time - bot.targetSampleAt);
+                && bot.targetSample != null && BotCombat.closingFast(position, bot.targetSample, targetPosition, time - bot.targetSampleAt)
+                && (difficulty < 6 || bot.hitAt - time > .29);
             double expected = rival == null ? Double.POSITIVE_INFINITY : rival.nextContact(time);
             boolean waitForOpening = rival != null && !committed && !fleeing && distance <= 2.65 * 2.65
                 && rival.waitForOpening(time, guarding(store, target)) && time >= bot.hitAt;
+            if (difficulty >= 7 && waitForOpening) {
+                // Get off the defender's centerline while waiting for the shield to drop.
+                int side = bot.number % 2 == 0 ? 1 : -1;
+                var step = BotCombat.roundGuard(world, position, targetPosition, side);
+                if (step != null) {
+                    dodge = step;
+                    waitForOpening = true;
+                }
+            }
             if (waitForOpening) bot.thinkAt = Math.min(bot.thinkAt, time + .09);
             boolean timedGuard = defend && expected <= .3 && expected >= .055 && bot.hitAt - time > .12;
             if (defend && expected > .3 && expected < .95) bot.thinkAt = Math.min(bot.thinkAt, time + expected - .26);
+            if (difficulty >= 7) {
+                // The native guard takes time to raise. Use it only if our own next attack is still far enough away.
+                timedGuard = defend && time >= bot.guardAfter && expected >= .1 && expected <= .27
+                    && bot.hitAt - time >= expected + .24;
+            }
             if (guard) {
                 bot.thinkAt = Math.min(bot.thinkAt, time + .08);
-            } else if (incoming || timedGuard || (defend && !Double.isFinite(expected) && BotCombat.guardWindow(bot.hitAt - time))) {
+            } else if (incoming || timedGuard || (difficulty < 7 && defend
+                && !Double.isFinite(expected) && BotCombat.guardWindow(bot.hitAt - time))) {
                 BotEquipment.equip(store, actor);
                 var hand = InventoryComponent.getItemInHand(store, actor);
                 if (guardSlot.equals(guardSlot(hand))) {
@@ -697,8 +725,8 @@ public final class MatchBots implements Resource<EntityStore> {
             }
             if (!guard && bowRange && time >= bot.hitAt) {
                 var aim = aimedPosition(bot, previousTarget, targetPosition, distance);
-                if (!shoot(world, store, bot, target, position, aim, difficulty, cadence) && aim != targetPosition) {
-                    shoot(world, store, bot, target, position, targetPosition, difficulty, cadence);
+                if (!shoot(world, store, bot, target, position, aim, baseDifficulty, cadence) && aim != targetPosition) {
+                    shoot(world, store, bot, target, position, targetPosition, baseDifficulty, cadence);
                 }
             }
             Vector3dc pursuit = !committed && !bowRange && distance > (chase ? 2.25 : 9)
@@ -709,8 +737,9 @@ public final class MatchBots implements Resource<EntityStore> {
             }
             bot.targetSample = new Vector3d(targetPosition);
             bot.targetSampleAt = time;
+            bot.targetSampleDistance = Math.sqrt(distance);
             if (!guard && !waitForOpening && distance <= 2.65 * 2.65 && time >= bot.hitAt) {
-                strike(store, bot, target, difficulty, cadence);
+                strike(store, bot, target, baseDifficulty, cadence);
             }
             if (distance < 21 * 21) {
                 bot.thinkAt = BotCombat.nextCheck(time, bot.thinkAt, bot.hitAt, Math.sqrt(distance));
@@ -751,6 +780,9 @@ public final class MatchBots implements Resource<EntityStore> {
             else if (needsWeapon && rearming && !arena.seekingArtifact(bot.id)) goal = null;
         }
         marked.setMarkedEntity(MarkedEntitySupport.DEFAULT_TARGET_SLOT, null);
+        if (difficulty >= 6 && !committed && target == null && bot.equipment.working) {
+            bot.thinkAt = Math.min(bot.thinkAt, time + BotEquipment.WORK_INTERVAL);
+        }
         if (goal == null) goal = roam(world, bot, position);
         var destination = movementGoal(world, bot, position, goal);
         if (config.extras().botHookshot() && time >= bot.hookAt && position.distanceSquared(destination) >= 49) {
@@ -906,7 +938,8 @@ public final class MatchBots implements Resource<EntityStore> {
                 if (committed && plan.hold() && !arena.activeArena().containsPosition(threat.x, threat.y, threat.z)) continue;
                 if (committed && relay && !plan.allowsInterception(carrier)) continue;
                 if (BotCombat.assess(store, bot.ref, config, true, range).outmatchedBy(
-                    BotCombat.assess(store, hit.source, config, false, range), config.extras().botAggression())) continue;
+                    BotCombat.assess(store, hit.source, config, false, range), config.extras().botAggression(),
+                        config.extras().botAttackBias(), 0)) continue;
                 enemy = hit.source;
             } else {
                 if (distance > 12 || position.distanceSquared(arena.guideTarget(bot.id)) < 4) continue;
@@ -995,7 +1028,7 @@ public final class MatchBots implements Resource<EntityStore> {
         return best;
     }
 
-    private Encounter reaction(Store<EntityStore> store, Bot bot, PvPConfig config, TransformComponent transform) {
+    private Encounter reaction(Store<EntityStore> store, Bot bot, PvPConfig config, TransformComponent transform, int difficulty) {
         var attacker = bot.attacker;
         if (time >= bot.reactUntil || !validOpponent(store, bot, config, transform, attacker)) return null;
         var other = store.getComponent(attacker, TransformComponent.getComponentType());
@@ -1004,8 +1037,19 @@ public final class MatchBots implements Resource<EntityStore> {
         boolean visible = distance <= 32 && sight != null && sight.hasLineOfSight(bot.ref, attacker, store);
         if (!visible) return null;
         var own = BotCombat.assess(store, bot.ref, config, true, distance);
-        return new Encounter(attacker, !visible || own.outmatchedBy(BotCombat.assess(store, attacker, config, false, distance),
-            config.extras().botAggression()), visible);
+        var rival = BotCombat.assess(store, attacker, config, false, distance);
+        int bias = config.extras().botAttackBias();
+        var ally = difficulty >= 9 ? partner(store, config, bot, attacker) : null;
+        double backup = ally == null ? 0 : supportPower(store, config, ally, other.getPosition());
+        boolean retreat = own.outmatchedBy(rival, config.extras().botAggression(), bias, backup);
+        if (difficulty >= 8 && retreat && bias > 0 && distance <= 2.65
+            && time >= bot.hitAt && !guarding(store, attacker)) {
+            var stats = store.getComponent(attacker, EntityStatMap.getComponentType());
+            var hp = stats == null ? null : stats.get(DefaultEntityStatTypes.getHealth());
+            // Require headroom for armor, aim and damage modifiers before committing to the finishing hit.
+            if (hp != null && hp.get() <= .4 * BotEquipment.attackDamage(store, bot.ref, 5) * bias / 50.) retreat = false;
+        }
+        return new Encounter(attacker, retreat, true);
     }
 
     private Encounter chooseEncounter(Store<EntityStore> store, Bot bot, PvPConfig config,
@@ -1015,7 +1059,8 @@ public final class MatchBots implements Resource<EntityStore> {
         var sight = PositionCache.get(bot.ref, store);
         if (sight == null) return null;
         double aggression = Math.clamp(config.extras().botAggression(), 0, 100) / 100.0;
-        double range = 16 + difficulty * 5;
+        double range = 16 + Math.min(5, difficulty) * 5;
+        int attackBias = config.extras().botAttackBias();
         boolean killsMatter = GameManager.VictoryMode.of(config) != GameManager.VictoryMode.RACE;
         boolean hunt = config.extras().hunts();
         boolean creaturesMatter = hunt || (killsMatter && config.countNonPlayerKills());
@@ -1049,23 +1094,36 @@ public final class MatchBots implements Resource<EntityStore> {
                 if (distance >= 5 && ownFar == null) ownFar = BotCombat.assess(store, bot.ref, config, true, 5);
                 var own = distance < 5 ? ownNear : ownFar;
                 var rival = BotCombat.assess(store, ref, config, false, distance);
-                avoid = own.outmatchedBy(rival, config.extras().botAggression());
+                var ally = difficulty >= 9 ? partner(store, config, bot, ref) : null;
+                double backup = ally == null ? 0 : supportPower(store, config, ally, other.getPosition());
+                avoid = own.outmatchedBy(rival, config.extras().botAggression(), attackBias, backup);
                 double dangerRange = !canShoot ? 10 : 18;
                 if (avoid ? distance > dangerRange : aggression == 0) continue;
                 if (!sight.hasLineOfSight(bot.ref, ref, store)) continue;
-                boolean support = partner(store, config, bot, ref) != null;
-                var opponent = board.get(Competitor.idOf(ref, store));
+                boolean support = difficulty >= 9 ? ally != null : partner(store, config, bot, ref) != null;
+                var id = Competitor.idOf(ref, store);
+                var opponent = board.get(id);
+                boolean carrier = (support || difficulty >= 10) && ArenaRace.get(store).carryingArtifact(id);
+                boolean decisiveRival = carrier || opponent.winsWith(1);
+                if (difficulty >= 10 && !avoid && !support && !decisiveRival && attackBias < 100 && distance > 8) {
+                    var memory = bot.opponents.observed(id);
+                    if (memory != null && ref.equals(bot.target) && memory.losingGround(time)) {
+                        memory.disengage(time);
+                        bot.lastSeen = null;
+                    }
+                    if (memory != null && memory.disengaged(time)) continue;
+                }
                 boolean leader = opponent.score() > standing.score() || opponent.winsWith(1);
-                utility = BotStrategy.duelValue(aggression, killsMatter, own.power() / rival.power(), distance,
+                utility = BotStrategy.duelValue(aggression, killsMatter, (own.power() + backup) / rival.power(), distance,
                     config.subtractDeaths(), leader, killsMatter && standing.winsWith(1), support);
                 if (support && aggression > 0) {
                     var stats = store.getComponent(ref, EntityStatMap.getComponentType());
                     var hp = stats == null ? null : stats.get(DefaultEntityStatTypes.getHealth());
                     double health = hp == null ? 1 : hp.get() / Math.max(1, hp.getMax());
-                    boolean carrier = ArenaRace.get(store).carryingArtifact(Competitor.idOf(ref, store));
                     utility += aggression * BotStrategy.focusBonus(health, distance, carrier);
                 }
-                if (support && own.power() * 2 > rival.power()) avoid = false;
+                if (support && difficulty < 9 && attackBias == 50 && own.power() * 2 > rival.power()) avoid = false;
+                if (difficulty >= 10 && !avoid && decisiveRival) utility += 2.5 * aggression;
                 if (!avoid && aggression == 0) continue;
                 if (plan.hold() && ArenaRace.get(store).activeArena().containsPosition(other.getPosition().x,
                         other.getPosition().y, other.getPosition().z)) utility += 3;
@@ -1077,7 +1135,7 @@ public final class MatchBots implements Resource<EntityStore> {
                 && IslandHunters.ROLE.equals(role.getRoleName())) {
                 if (distance > 20 || !sight.hasLineOfSight(bot.ref, ref, store)) continue;
                 var own = BotCombat.assess(store, bot.ref, config, true, distance);
-                avoid = own.outmatchedBy(BotCombat.assess(store, ref, config, false, distance), config.extras().botAggression());
+                avoid = own.outmatchedBy(BotCombat.assess(store, ref, config, false, distance), config.extras().botAggression(), attackBias, 0);
                 if (avoid && distance > 10) continue;
                 utility = distance < 5 ? 5 : canShoot ? 3.4 : 2.1;
             } else {
@@ -1117,6 +1175,14 @@ public final class MatchBots implements Resource<EntityStore> {
             }
         }
         return best == null ? null : new Encounter(best, retreat, true);
+    }
+
+    private static double supportPower(Store<EntityStore> store, PvPConfig config, Ref<EntityStore> ally, Vector3dc enemy) {
+        var transform = store.getComponent(ally, TransformComponent.getComponentType());
+        if (transform == null) return 0;
+        double distance = transform.getPosition().distance(enemy);
+        return BotCombat.assess(store, ally, config, false, distance).power()
+            * Math.clamp((12 - distance) / 10, 0, .85);
     }
 
     private Ref<EntityStore> partner(Store<EntityStore> store, PvPConfig config, Bot bot, Ref<EntityStore> target) {

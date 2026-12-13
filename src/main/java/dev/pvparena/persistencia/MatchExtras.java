@@ -39,6 +39,7 @@ public final class MatchExtras {
         .append(new KeyedCodec<>("BotCount", Codec.INTEGER), MatchExtras::botCount, MatchExtras::botCount).add()
         .append(new KeyedCodec<>("BotDifficulty", Codec.INTEGER), MatchExtras::botDifficulty, MatchExtras::botDifficulty).add()
         .append(new KeyedCodec<>("BotCombatLog", Codec.BOOLEAN), MatchExtras::botCombatLog, MatchExtras::botCombatLog).add()
+        .append(new KeyedCodec<>("BotAttackBias", Codec.INTEGER), MatchExtras::botAttackBias, MatchExtras::botAttackBias).add()
         .append(new KeyedCodec<>("BotAggression", Codec.INTEGER), MatchExtras::botAggression, MatchExtras::botAggression).add()
         .append(new KeyedCodec<>("BotHealthPercent", Codec.INTEGER), MatchExtras::botHealthPercent, MatchExtras::botHealthPercent).add()
         .append(new KeyedCodec<>("BotDamagePercent", Codec.INTEGER), MatchExtras::botDamagePercent, MatchExtras::botDamagePercent).add()
@@ -81,6 +82,7 @@ public final class MatchExtras {
     private int botDifficulty = 3;
     private boolean botCombatLog;
     private int botAggression = 50;
+    private int botAttackBias = 50;
     private int botHealthPercent;
     private int botDamagePercent;
     private int botSpeedPercent;
@@ -92,8 +94,9 @@ public final class MatchExtras {
     private String teamArena = "INDIVIDUAL";
 
     public void validate() {
-        if (botCount < 0 || botDifficulty < 1 || botDifficulty > 5 || botAggression < 0 || botAggression > 100) {
-            throw new IllegalArgumentException("Use quantidade de bots não negativa, dificuldade de 1 a 5 e agressividade de 0 a 100.");
+        if (botCount < 0 || botDifficulty < 1 || botDifficulty > 10 || botAggression < 0 || botAggression > 100
+            || botAttackBias < 0 || botAttackBias > 100) {
+            throw new IllegalArgumentException("Use quantidade de bots não negativa, dificuldade de 1 a 10, agressividade e preferência por ataque de 0 a 100.");
         }
         if (botHealthPercent < -90 || botHealthPercent > 300 || botDamagePercent < -90 || botDamagePercent > 300
             || botSpeedPercent < -60 || botSpeedPercent > 60 || botSpeedPercent % 20 != 0) {

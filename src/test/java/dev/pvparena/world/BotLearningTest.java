@@ -118,6 +118,24 @@ class BotLearningTest {
         assertTrue(rival.waitForOpening(11.2, true));
     }
 
+    @Test void unproductivePursuitPausesOnlyForTheObservedRival() {
+        var history = new BotOpponent.History();
+        var id = UUID.randomUUID();
+        assertNull(history.observed(id));
+        var rival = history.forRival(id);
+        for (int sample = 1; sample <= 6; sample++) {
+            rival.motion(sample * .3, .3, true, false);
+            rival.trackPursuit(sample * .3, .3, .2);
+        }
+        assertTrue(rival.losingGround(1.8));
+        rival.trackPursuit(2.1, .3, -.3);
+        assertFalse(rival.losingGround(2.1));
+        rival.disengage(2.1);
+        assertTrue(history.observed(id).disengaged(7));
+        assertFalse(history.observed(id).disengaged(7.2));
+        assertFalse(history.forRival(UUID.randomUUID()).disengaged(2.1));
+    }
+
     @Test void movementAndWeaponChangesOverrideOldObservations() {
         var rival = new BotOpponent();
         rival.contact(1, true);

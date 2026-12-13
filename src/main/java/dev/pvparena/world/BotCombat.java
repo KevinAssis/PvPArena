@@ -26,9 +26,12 @@ final class BotCombat {
     record Profile(double weapon, double condition, double modifiers) {
         double power() { return weapon * condition * modifiers; }
 
-        boolean outmatchedBy(Profile enemy, int aggression) {
-            double threshold = 1.30 + Math.clamp(aggression, 0, 100) * .006;
-            return enemy.power() > threshold * power();
+        boolean outmatchedBy(Profile enemy, int aggression, int attackBias, double support) {
+            if (attackBias <= 0) return true;
+            if (attackBias >= 100) return false;
+            double threshold = (1.30 + Math.clamp(aggression, 0, 100) * .006)
+                * attackBias / (100 - attackBias);
+            return enemy.power() > threshold * (power() + support);
         }
     }
 
@@ -171,6 +174,17 @@ final class BotCombat {
             y = (int) next.y();
         }
         return next;
+    }
+
+    static Vector3d roundGuard(World world, Vector3dc from, Vector3dc enemy, int side) {
+        var offset = new Vector3d(from).sub(enemy);
+        offset.y = 0;
+        if (offset.lengthSquared() < .5) return null;
+        offset.normalize();
+        int x = (int) Math.floor(enemy.x() + 1.1 * offset.x - 1.65 * side * offset.z);
+        int z = (int) Math.floor(enemy.z() + 1.1 * offset.z + 1.65 * side * offset.x);
+        var step = groundAt(world, x, (int) Math.floor(from.y()), z);
+        return step != null && step.distanceSquared(from) > .6 && canApproach(world, from, step) ? step : null;
     }
 
     static boolean safePickup(Vector3dc from, Vector3dc point, List<Vector3d> threats) {

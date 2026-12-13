@@ -8,6 +8,8 @@ final class BotOpponent {
     static final class History {
         private final LinkedHashMap<UUID, BotOpponent> rivals = new LinkedHashMap<>(16, .75f, true);
 
+        BotOpponent observed(UUID id) { return id == null ? null : rivals.get(id); }
+
         BotOpponent forRival(UUID id) {
             if (id == null) return null;
             var rival = rivals.computeIfAbsent(id, ignored -> new BotOpponent());
@@ -24,6 +26,9 @@ final class BotOpponent {
     private int shots;
     private double fledAt = Double.NEGATIVE_INFINITY;
     private double flight;
+    private double chaseWithoutProgress;
+    private double chaseSampleAt = Double.NEGATIVE_INFINITY;
+    private double disengageUntil;
     private double approachedAt = Double.NEGATIVE_INFINITY;
 
     void contact(double now, boolean projectile) {
@@ -69,6 +74,24 @@ final class BotOpponent {
     boolean running(double now) {
         return flight >= .5 && now - fledAt < .65;
     }
+
+    void trackPursuit(double now, double elapsed, double gapChange) {
+        if (elapsed < .05) return;
+        if (elapsed > .65 || now - chaseSampleAt > .65 || gapChange < -.5 * elapsed) chaseWithoutProgress = 0;
+        else chaseWithoutProgress += elapsed;
+        chaseSampleAt = now;
+    }
+
+    boolean losingGround(double now) {
+        return chaseWithoutProgress >= 1.5 && now - chaseSampleAt < .65 && running(now);
+    }
+
+    void disengage(double now) {
+        disengageUntil = now + 5;
+        chaseWithoutProgress = 0;
+    }
+
+    boolean disengaged(double now) { return now < disengageUntil; }
 
     boolean archer(double now) {
         return shots >= 2 && now - lastShot < 7 && lastShot > lastMelee && lastShot > approachedAt;
