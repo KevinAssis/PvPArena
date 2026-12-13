@@ -118,6 +118,7 @@ final class TerrainFieldHelp {
                 "BuildingMaterialChance", "AdvancedMaterialChance", "Chance" -> "Probabilidade de encontrar a recompensa indicada na fonte de saque.";
             case "RuneShardCount", "TorchCount" -> "Número de unidades na pilha quando o saque é sorteado.";
             case "BotCount" -> "Quantidade de NPCs que participam do placar. Zero mantém apenas jogadores humanos.";
+            case "BotCombatLog" -> "Grava decisões, ataques, dano e mortes em PvPCombat. Use durante testes.";
             case "BotDifficulty" -> "De 1 a 5. Controla reação, acerto e dano-base dos bots jogadores.";
             case "BotAggression" -> "De 0 a 100. Prioriza adversários em relação à coleta e aos objetivos.";
             case "BotHookshot" -> "Permite atravessar vãos com o gancho que o bot encontrar.";
@@ -145,8 +146,10 @@ final class TerrainFieldHelp {
             case "EffectsByScore" -> "Calcula bônus e penalidades pelo total, usando as taxas de vida e dano por ponto.";
             case "AllowNegativeScore" -> "Permite que o total exibido e usado nos efeitos fique abaixo de zero. Desmarque para aplicar o piso zero.";
             case "EffectPlayerKills", "EffectEntityKills", "EffectPlayerDeaths", "EffectEntityDeaths" -> "Define quais eventos contam para os efeitos de vida e dano.";
-            case "KillHealthPercent", "KillDamagePercent", "DeathHealthPercent", "DeathDamagePercent",
-                "ScoreHealthPercent", "ScoreDamagePercent" -> "Variação percentual por evento ou ponto. Zero deixa a taxa neutra.";
+            case "KillHealthPercent", "DeathHealthPercent" -> "Variação da vida máxima por evento. Zero deixa a taxa neutra.";
+            case "KillDamagePercent", "DeathDamagePercent" -> "Variação do dano causado por evento. Zero deixa a taxa neutra.";
+            case "ScoreHealthPercent" -> "Variação da vida máxima por ponto. Com -10% e 5 pontos, a vida máxima cai 50%.";
+            case "ScoreDamagePercent" -> "Variação do dano causado por ponto. Com -10% e 5 pontos, o participante causa 50% menos dano.";
             case "LaunchStations" -> "Gera estações que projetam o jogador para o ar e facilitam o uso de planador.";
             case "StationFrequency" -> "Chance de uma ilha apta receber uma estação.";
             case "LaunchUpward", "LaunchForward" -> "Força de lançamento na direção indicada.";

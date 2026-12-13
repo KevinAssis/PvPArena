@@ -36,6 +36,32 @@
     {
       "Instructions": [
         {
+          "Sensor": {
+            "Type": "Target", "TargetSlot": "PvPDaggerGuard",
+            "Range": 3.4, "Filters": [{"Type": "LineOfSight"}]
+          },
+          "BodyMotion": {"Type": "Nothing"},
+          "HeadMotion": {"Type": "Aim", "RelativeTurnSpeed": 1.8},
+          "Actions": [{
+            "Type": "Attack", "Attack": "Root_Weapon_Daggers_Secondary_Guard",
+            "AttackPauseRange": [0.15, 0.15], "ChargeFor": 0.37,
+            "SkipAiming": true, "LineOfSight": false, "AvoidFriendlyFire": false
+          }]
+        },
+        {
+          "Sensor": {
+            "Type": "Target", "TargetSlot": "PvPSwordGuard",
+            "Range": 3.4, "Filters": [{"Type": "LineOfSight"}]
+          },
+          "BodyMotion": {"Type": "Nothing"},
+          "HeadMotion": {"Type": "Aim", "RelativeTurnSpeed": 1.8},
+          "Actions": [{
+            "Type": "Attack", "Attack": "Root_Weapon_Sword_Secondary_Guard",
+            "AttackPauseRange": [0.15, 0.15], "ChargeFor": 0.37,
+            "SkipAiming": true, "LineOfSight": false, "AvoidFriendlyFire": false
+          }]
+        },
+        {
           "Sensor": {"Type": "Target", "Range": 2.65},
           "BodyMotion": {"Type": "Nothing"},
           "HeadMotion": {"Type": "Aim", "RelativeTurnSpeed": 1.6}

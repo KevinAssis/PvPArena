@@ -6,7 +6,15 @@
     "IsPvpEnabled": true,
     "IsSpawningNPC": false,
     "IsSpawnMarkersEnabled": false,
-    "DeleteOnRemove": true,
+    "DeleteOnRemove": false,
+    "DeleteOnUniverseStart": false,
+    "IsSavingPlayers": true,
+    "Plugin": {
+        "Instance": {
+            "PreventReconnection": false,
+            "RemovalConditions": []
+        }
+    },
     "ChunkStorage": {
         "Type": "Hytale"
     },

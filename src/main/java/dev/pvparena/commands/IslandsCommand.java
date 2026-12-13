@@ -5,6 +5,7 @@ import java.io.UncheckedIOException;
 import java.nio.file.Files;
 import java.util.Comparator;
 import java.util.concurrent.CompletableFuture;
+import java.util.function.Supplier;
 
 import javax.annotation.Nonnull;
 
@@ -14,6 +15,7 @@ import com.hypixel.hytale.server.core.command.system.AbstractCommand;
 import com.hypixel.hytale.server.core.command.system.CommandContext;
 import com.hypixel.hytale.server.core.modules.entity.component.TransformComponent;
 import com.hypixel.hytale.server.core.modules.entity.teleport.Teleport;
+import com.hypixel.hytale.server.core.permissions.PermissionsModule;
 import com.hypixel.hytale.server.core.universe.Universe;
 import com.hypixel.hytale.server.core.universe.world.World;
 
@@ -22,6 +24,8 @@ import dev.pvparena.world.IslandRecovery;
 import dev.pvparena.world.IslandTerrainReset;
 
 public final class IslandsCommand extends AbstractCommand {
+    private CompletableFuture<World> opening;
+
     public IslandsCommand() {
         super("ilhas", "Entra nas ilhas do PvP");
         requireNoPermission();
@@ -42,7 +46,18 @@ public final class IslandsCommand extends AbstractCommand {
             return CompletableFuture.completedFuture(null);
         }
 
-        return destination(Universe.get()).thenAcceptAsync(target -> {
+        var id = context.sender().getUuid();
+        boolean operator = PermissionsModule.get().getGroupsForUser(id).contains("hytale:Admin");
+        return destination(Universe.get(), operator, () -> CompletableFuture.completedFuture(origin).thenComposeAsync(world -> {
+            if (!ref.isValid() || store.getComponent(ref, Teleport.getComponentType()) != null
+                || !PermissionsModule.get().getGroupsForUser(id).contains("hytale:Admin")) {
+                return CompletableFuture.completedFuture(null);
+            }
+            var position = store.getComponent(ref, TransformComponent.getComponentType());
+            if (position == null) return CompletableFuture.completedFuture(null);
+            context.sendMessage(Message.raw("Criando as ilhas PvP…"));
+            return InstancesPlugin.get().spawnInstance(IslandTerrainReset.INSTANCE, world, position.getTransform().clone());
+        }, origin)).thenAcceptAsync(target -> {
             if (!ref.isValid() || store.getComponent(ref, Teleport.getComponentType()) != null) return;
             if (target == null || !target.isAlive() || !IslandTerrainReset.supports(target)) {
                 context.sendMessage(Message.raw("Nenhuma instância das ilhas PvP está disponível."));
@@ -60,7 +75,23 @@ public final class IslandsCommand extends AbstractCommand {
         });
     }
 
-    static CompletableFuture<World> destination(Universe universe) {
+    // Share the disk lookup and creation so simultaneous operators cannot spawn two copies.
+    synchronized CompletableFuture<World> destination(Universe universe, boolean operator,
+                                                       Supplier<CompletableFuture<World>> spawn) {
+        if (opening != null && !opening.isDone()) return opening;
+        var existing = findExisting(universe);
+        if (!operator) return existing;
+        var result = existing.thenCompose(world -> world != null ? CompletableFuture.completedFuture(world) : spawn.get());
+        opening = result;
+        result.whenComplete((world, error) -> {
+            synchronized (this) {
+                if (opening == result) opening = null;
+            }
+        });
+        return result;
+    }
+
+    private static CompletableFuture<World> findExisting(Universe universe) {
         World open = universe.getWorlds().values().stream()
             .filter(world -> world.isAlive() && IslandTerrainReset.supports(world))
             .max(Comparator.comparingInt(World::getPlayerCount).thenComparing(World::getName))

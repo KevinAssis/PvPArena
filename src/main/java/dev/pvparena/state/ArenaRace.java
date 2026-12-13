@@ -47,7 +47,7 @@ public final class ArenaRace implements Resource<EntityStore> {
             r -> r.progress.values().toArray(Progress[]::new)).add()
         .build();
 
-    private enum Kind {
+    public enum Kind {
         RACE("Corrida"), HOLD("Domínio"), RELAY("Artefato");
         final String label;
         Kind(String label) { this.label = label; }
@@ -114,6 +114,8 @@ public final class ArenaRace implements Resource<EntityStore> {
         return current == null ? null : new Vector3d(current.x() + 0.5, current.y() + 1.0, current.z() + 0.5);
     }
 
+    public Kind kind() { return kind; }
+
     public Arena activeArena() { return current; }
 
     public double secondsRemaining() { return current == null || awarding ? 0 : remaining; }
@@ -122,22 +124,14 @@ public final class ArenaRace implements Resource<EntityStore> {
         return config.raceEnabled() || config.extras().holdArena() || config.extras().arenaRelay();
     }
 
-    public double botPriority(UUID id, PvPConfig config) {
-        if (current == null) return .2;
-        if (kind == Kind.RACE) {
-            if (GameManager.VictoryMode.of(config) == GameManager.VictoryMode.KILLS
-                || (config.raceFirst() <= 0 && config.raceSecond() <= 0 && config.raceThird() <= 0)) return .2;
-        } else if (config.extras().objectivePoints() <= 0) {
-            return .2;
-        }
-        var state = progress.get(id);
-        if ((kind == Kind.RELAY && state != null && state.carrying) || remaining <= 12) return 2.75;
-        return kind == Kind.HOLD ? 1.45 : 1.15;
-    }
-
     public boolean seekingArtifact(UUID player) {
         var state = progress.get(player);
         return current != null && kind == Kind.RELAY && (state == null || !state.carrying);
+    }
+
+    public boolean carryingArtifact(UUID player) {
+        var state = progress.get(player);
+        return kind == Kind.RELAY && secondsRemaining() > 0 && state != null && state.carrying;
     }
 
     public Vector3d guideTarget(UUID player) {

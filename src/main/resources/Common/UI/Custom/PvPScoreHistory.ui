@@ -3,49 +3,69 @@ $C = "Common.ui";
 $C.@PageOverlay {
     LayoutMode: Middle;
     $C.@DecoratedContainer {
-        Anchor: (Width: 560, Height: 380);
+        Anchor: (Width: 704, Height: 432);
         Label {
             Anchor: (Top: 16, Left: 24, Height: 26);
             Text: "Histórico de pontos";
             Style: (FontSize: 20, TextColor: #F2D188, RenderBold: true);
         }
+        $C.@SmallSecondaryTextButton #PrevPlayer {
+            @Anchor = (Left: 24, Top: 52, Width: 138, Height: 32);
+            @Text = "Anterior";
+        }
+        Label #Participant {
+            Anchor: (Top: 52, Left: 168, Width: 280, Height: 32);
+            Style: (FontSize: 16, TextColor: #F2D188, RenderBold: true, HorizontalAlignment: Center, VerticalAlignment: Center);
+        }
+        $C.@SmallSecondaryTextButton #NextPlayer {
+            @Anchor = (Left: 454, Top: 52, Width: 130, Height: 32);
+            @Text = "Próximo";
+        }
+        $C.@SmallTertiaryTextButton #Mine {
+            @Anchor = (Left: 590, Top: 52, Width: 90, Height: 32);
+            @Text = "Eu";
+        }
         Label #Summary {
-            Anchor: (Top: 47, Left: 24, Height: 21);
+            Anchor: (Top: 99, Left: 24, Height: 21);
             Style: (FontSize: 16, TextColor: #E3EBF7);
         }
         Label {
-            Anchor: (Top: 71, Left: 24, Height: 20);
+            Anchor: (Top: 123, Left: 24, Height: 20);
             Text: "Variação do total na hora do evento, do mais novo ao mais antigo.";
             Style: (FontSize: 13, TextColor: #9EB0C4);
         }
         Label #Empty {
-            Anchor: (Top: 108, Left: 24, Height: 22);
+            Anchor: (Top: 160, Left: 24, Height: 22);
             Text: "Nenhum evento registrado nesta partida.";
             Style: (FontSize: 15, TextColor: #E3EBF7);
         }
         Group #Rows {
-            Anchor: (Top: 104, Left: 24, Right: 24, Height: 229);
+            Anchor: (Top: 156, Left: 24, Right: 24, Height: 229);
             LayoutMode: Top;
         }
-        Group {
-            Anchor: (Bottom: 12, Left: 24, Right: 24, Height: 32);
-            LayoutMode: Left;
-            $C.@SmallSecondaryTextButton #Previous {
-                @Anchor = (Width: 100);
-                @Text = "Anterior";
-            }
-            Label #Index {
-                Anchor: (Width: 60);
-                Style: (FontSize: 14, TextColor: #E3EBF7, HorizontalAlignment: Center, VerticalAlignment: Center);
-            }
-            $C.@SmallSecondaryTextButton #Next {
-                @Anchor = (Width: 100);
-                @Text = "Próxima";
-            }
-            $C.@SmallTertiaryTextButton #Close {
-                @Anchor = (Width: 95, Left: 12);
-                @Text = "Fechar";
-            }
+        $C.@SmallSecondaryTextButton #First {
+            @Anchor = (Left: 24, Top: 388, Width: 112, Height: 32);
+            @Text = "Recentes";
+        }
+        $C.@SmallSecondaryTextButton #Previous {
+            @Anchor = (Left: 142, Top: 388, Width: 100, Height: 32);
+            @Text = "Anterior";
+        }
+        Label #Index {
+            Anchor: (Left: 248, Top: 388, Width: 90, Height: 32);
+            Style: (FontSize: 14, TextColor: #E3EBF7, HorizontalAlignment: Center, VerticalAlignment: Center);
+        }
+        $C.@SmallSecondaryTextButton #Next {
+            @Anchor = (Left: 344, Top: 388, Width: 100, Height: 32);
+            @Text = "Próxima";
+        }
+        $C.@SmallSecondaryTextButton #Last {
+            @Anchor = (Left: 450, Top: 388, Width: 110, Height: 32);
+            @Text = "Antigos";
+        }
+        $C.@SmallTertiaryTextButton #Close {
+            @Anchor = (Left: 580, Top: 388, Width: 100, Height: 32);
+            @Text = "Fechar";
         }
     }
 }

@@ -66,8 +66,14 @@ public class Pontuacao implements Component<EntityStore> {
     private final List<ScoreEvent> history = new ArrayList<>();
 
     public void record(String description, double points) {
-        if (history.size() >= 96) history.removeFirst();
         history.add(new ScoreEvent(description, points));
+    }
+
+    public int eventCount() { return history.size(); }
+
+    public List<ScoreEvent> recentEvents(int offset, int count) {
+        int end = Math.max(0, history.size() - offset);
+        return List.copyOf(history.subList(Math.max(0, end - count), end).reversed());
     }
 
     public List<ScoreEvent> events() {

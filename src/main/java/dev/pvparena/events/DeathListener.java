@@ -21,6 +21,7 @@ import dev.pvparena.persistencia.Pontuacao;
 import dev.pvparena.persistencia.PvPConfig;
 import dev.pvparena.state.GameManager;
 import dev.pvparena.state.Competitor;
+import dev.pvparena.world.BotCombatLog;
 import dev.pvparena.world.MatchBots;
 import dev.pvparena.state.CombatEffects;
 import dev.pvparena.ui.Hud;
@@ -37,9 +38,10 @@ public class DeathListener extends DeathSystems.OnDeathSystem {
     public void onComponentAdded(@Nonnull Ref<EntityStore> victim, @Nonnull DeathComponent component,
                                  @Nonnull Store<EntityStore> store, @Nonnull CommandBuffer<EntityStore> buffer) {
         PvPConfig config = GameManager.getConfig(store);
-        MatchBots.onDeath(victim, store);
-        dev.pvparena.world.IslandEncounters.defeated(store, victim);
         Damage damage = component.getDeathInfo();
+        if (config.extras().botCombatLog()) BotCombatLog.death(store, victim, damage);
+        MatchBots.onDeath(victim, store, buffer);
+        dev.pvparena.world.IslandEncounters.defeated(store, victim);
         if (!config.iniciado() || damage == null) {
             return;
         }

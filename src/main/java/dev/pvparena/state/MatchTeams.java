@@ -56,7 +56,7 @@ public final class MatchTeams implements Resource<EntityStore> {
     private final Map<UUID, Member> members = new HashMap<>();
     private UUID match;
 
-    public record TeamScore(int number, double score) {
+    public record TeamScore(int number, double score, int members) {
         public String name() { return nameOf(number); }
     }
 
@@ -137,7 +137,8 @@ public final class MatchTeams implements Resource<EntityStore> {
             team[1]++;
         }
         return totals.entrySet().stream()
-            .map(entry -> new TeamScore(entry.getKey(), entry.getValue()[0] / (config.extras().teamMean() ? entry.getValue()[1] : 1)))
+            .map(entry -> new TeamScore(entry.getKey(), entry.getValue()[0] / (config.extras().teamMean() ? entry.getValue()[1] : 1),
+                (int) entry.getValue()[1]))
             .sorted(Comparator.comparingDouble(TeamScore::score).reversed().thenComparingInt(TeamScore::number)).toList();
     }
 

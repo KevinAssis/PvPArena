@@ -711,6 +711,7 @@ public final class TerrainEditor extends InteractiveCustomUIPage<TerrainEditor.D
                 add(rows, matchDraft, "BotDamagePercent", "Bots jogadores · ajuste de dano (%)", 0);
                 add(rows, matchDraft, "BotSpeedPercent", "Deslocamento dos bots (%)", 0);
                 add(rows, matchDraft, "BotCombatSpeedPercent", "Cadência dos bots (%)", 0);
+                add(rows, matchDraft, "BotCombatLog", "Registrar combates dos bots no servidor", false);
             }
             case 10 -> {
                 add(rows, rulesDraft, "VictoryMode", "Modo de vitória", "COMBINED");
