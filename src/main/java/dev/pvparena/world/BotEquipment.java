@@ -51,6 +51,7 @@ final class BotEquipment {
     private static volatile CraftingRecipe instantSword;
     private static volatile CraftingRecipe basicPick;
     private static volatile Map<String, CraftingRecipe> processing = Map.of();
+    static final double WORK_INTERVAL = .18;
     private static final String BASIC_WEAPON = "Weapon_Sword_Crude";
     private static final String BASIC_PICKAXE = "Tool_Pickaxe_Crude";
     private static final String BASIC_HATCHET = "Tool_Hatchet_Crude";
@@ -95,6 +96,9 @@ final class BotEquipment {
 
     static final class Task {
         BotMemory memory;
+        boolean efficient;
+        boolean working;
+        int expectedQuantity;
         double harvestAt;
         double pickupUntil;
         double upgradeScanAt;
@@ -239,7 +243,7 @@ final class BotEquipment {
                 if (smelt == null && loaded) smelt = process;
             }
         }
-        boolean fuel = smelt != null && enoughFuel(smelt, inventory, null, inputs) == null;
+        boolean fuel = smelt != null && enoughFuel(smelt, inventory, null, inputs, 1) == null;
         short hatchet = mining ? best(inventory, id -> id.startsWith("Tool_Hatchet_")) : -1;
         if (mining && hatchet < 0 && (fuel || missing.stream().anyMatch(m -> "Wood_Trunk".equals(m.getResourceTypeId())))
             && hatchetRecipe != null) {
@@ -257,7 +261,7 @@ final class BotEquipment {
                 var target = adjacent(world, furnace, position);
                 if (target == null || !detour.allows(position, target, smelt.getTimeSeconds() + plan.recipe().getTimeSeconds())) continue;
                 if (position.distanceSquared(target) > 5) return target;
-                if (loadProcessor(world, inventory, furnace, smelt, task, inputs)) {
+                if (loadProcessor(world, inventory, furnace, smelt, task, inputs, detour, position, target)) {
                     BotCombatLog.gear(actor, "fuel", task.loadedFuel.getItemId());
                     return target;
                 }
@@ -284,7 +288,10 @@ final class BotEquipment {
         short pickaxe = mining && !fuel ? best(inventory, BotEquipment::isPickaxe) : -1;
         boolean basic = (BASIC_WEAPON.equals(output(plan.recipe())) || BASIC_PICKAXE.equals(output(next)));
         var supplies = gather(world, store, actor, position, inventory, pickaxe, hatchet, missing, fuel, detour, basic, false);
-        if (supplies != null) return supplies;
+        if (supplies != null) {
+            task.working = supplies == position;
+            return supplies;
+        }
         var budget = detour;
         if (hatchet >= 0
             && (fuel || missing.stream().anyMatch(m -> "Wood_Trunk".equals(m.getResourceTypeId())))) {
@@ -385,7 +392,7 @@ final class BotEquipment {
                 var process = id == null || !mining ? null : processing.get(id);
                 double seconds = process == null ? Double.POSITIVE_INFINITY : oreAccess.computeIfAbsent(process, candidate ->
                     workshops.stream().anyMatch(site -> matchesBench(world, site, candidate, true))
-                        ? oreSeconds(world, inventory, plannedPick, candidate) : Double.POSITIVE_INFINITY);
+                        ? oreSeconds(world, inventory, plannedPick, candidate, task.efficient) : Double.POSITIVE_INFINITY);
                 if (Double.isFinite(seconds)) {
                     barsNeeded += deficit;
                     var ores = CraftingManager.getInputMaterials(process);
@@ -401,7 +408,12 @@ final class BotEquipment {
                     }) != null;
                     knownSource |= ready || visible;
                     needsTool |= pickRecipe != null && available < deficit;
-                    miningSeconds += seconds * deficit;
+                    if (task.efficient) {
+                        int stored = Math.min(available, deficit);
+                        miningSeconds += stored * process.getTimeSeconds() + (deficit - stored) * seconds;
+                    } else {
+                        miningSeconds += seconds * deficit;
+                    }
                 } else {
                     impossible = true;
                     break;
@@ -444,6 +456,11 @@ final class BotEquipment {
             }
             if (shortage == 0) score += 14;
             else if (onGround == shortage) score += 11;
+            if (task.efficient) {
+                // Price the time to an actual upgrade, including repeat trips for scarce inputs.
+                score -= Math.min(35, miningSeconds * .55 + (shortage - onGround - stocked) * 1.25);
+                if (shortage == 0 && (item.getArmor() != null || isMelee(output))) score += 12;
+            }
             if (isMelee(output) || item.getArmor() != null) {
                 var current = item.getArmor() == null ? InventoryComponent.getItemInHand(store, actor)
                     : armor.getInventory().getItemStack((short) item.getArmor().getArmorSlot().ordinal());
@@ -558,10 +575,13 @@ final class BotEquipment {
         return inventory.countRemovableMaterial(ore) / ore.getQuantity();
     }
 
-    private static double oreSeconds(World world, ItemContainer inventory, ItemStack tool, CraftingRecipe recipe) {
+    private static double oreSeconds(World world, ItemContainer inventory, ItemStack tool, CraftingRecipe recipe,
+                                     boolean efficient) {
         var inputs = CraftingManager.getInputMaterials(recipe);
-        if (inventory.canRemoveMaterials(inputs)) return recipe.getTimeSeconds();
-        if (ItemStack.isEmpty(tool)) return Double.POSITIVE_INFINITY;
+        boolean oreInBag = inventory.canRemoveMaterials(inputs);
+        if (!efficient && oreInBag) return recipe.getTimeSeconds();
+        double fallback = oreInBag ? recipe.getTimeSeconds() + 12 : Double.POSITIVE_INFINITY;
+        if (ItemStack.isEmpty(tool)) return fallback;
         var terrain = (IslandWorldGenerator) world.getChunkStore().getGenerator();
         double power = 0;
         for (var vein : terrain.interiors().ores()) {
@@ -575,7 +595,8 @@ final class BotEquipment {
             }
         }
         // One mining action per decision, then the furnace runs at the native recipe speed.
-        return power > 0 ? recipe.getTimeSeconds() + Math.ceil(1 / power) * .7 : Double.POSITIVE_INFINITY;
+        double interval = efficient ? WORK_INTERVAL : .7;
+        return power > 0 ? recipe.getTimeSeconds() + Math.ceil(1 / power) * interval : fallback;
     }
 
     private static List<Ref<EntityStore>> nearbyItems(Store<EntityStore> store, Vector3dc position, int range) {
@@ -1081,7 +1102,10 @@ final class BotEquipment {
             task.finishes = now + (task.craftRemaining >= 0 ? task.craftRemaining : recipe.getTimeSeconds());
             task.craftRemaining = -1;
         }
-        if (now < task.finishes) return position;
+        if (now < task.finishes) {
+            task.working = task.finishes - now <= .45;
+            return position;
+        }
         if (assemble(recipe, inventory)) {
             BotCombatLog.gear(actor, "craft", output(recipe));
             // A newly crafted tool can immediately unlock the previously stalled recipe.
@@ -1121,7 +1145,7 @@ final class BotEquipment {
     }
 
     private static boolean loadProcessor(World world, ItemContainer inventory, Arena site, CraftingRecipe recipe, Task task,
-                                         List<MaterialQuantity> reserved) {
+                                         List<MaterialQuantity> reserved, Detour detour, Vector3dc from, Vector3dc approach) {
         var at = benchRef(world, site);
         if (at == null || !at.isValid()) return false;
         var chunks = at.getStore();
@@ -1131,9 +1155,19 @@ final class BotEquipment {
         if (bench == null || processor == null || state == null || processor.isActive() || !bench.getWindows().isEmpty()
             || processor.getItemContainer() == null || !processor.getItemContainer().isEmpty()) return false;
         var input = CraftingManager.getInputMaterials(recipe).getFirst();
-        var ore = new ItemStack(input.getItemId(), input.getQuantity());
-        var fuel = enoughFuel(recipe, inventory, processor.getFuelContainer(), reserved);
-        if (fuel == null || !inventory.canRemoveItemStack(ore) || !processor.getInputContainer().canAddItemStack(ore)) return false;
+        var product = recipe.getPrimaryOutput();
+        int missing = reserved.stream().filter(m -> product.getItemId().equals(m.getItemId()))
+            .mapToInt(m -> m.getQuantity() - inventory.countRemovableMaterial(m)).max().orElse(1);
+        int runs = task.efficient ? Math.clamp((missing + product.getQuantity() - 1) / product.getQuantity(), 1, 4) : 1;
+        ItemStack ore;
+        ItemStack fuel;
+        while (true) {
+            ore = new ItemStack(input.getItemId(), input.getQuantity() * runs);
+            fuel = enoughFuel(recipe, inventory, processor.getFuelContainer(), reserved, runs);
+            if (fuel != null && inventory.canRemoveItemStack(ore) && processor.getInputContainer().canAddItemStack(ore)
+                && (runs == 1 || detour.allows(from, approach, runs * recipe.getTimeSeconds()))) break;
+            if (--runs == 0) return false;
+        }
         inventory.removeItemStack(ore);
         inventory.removeItemStack(fuel);
         processor.getInputContainer().addItemStack(ore);
@@ -1148,17 +1182,18 @@ final class BotEquipment {
         state.markNeedsSaving(chunks);
         task.furnace = at;
         task.workshop = site;
-        task.expectedOutput = recipe.getPrimaryOutput().getItemId();
+        task.expectedOutput = product.getItemId();
+        task.expectedQuantity = product.getQuantity() * runs;
         task.loadedFuel = fuel;
         return true;
     }
 
     private static ItemStack enoughFuel(CraftingRecipe recipe, ItemContainer inventory, ItemContainer furnace,
-                                        List<MaterialQuantity> reserved) {
+                                        List<MaterialQuantity> reserved, int runs) {
         for (short slot = 0; slot < inventory.getCapacity(); slot++) {
             var item = inventory.getItemStack(slot);
             if (ItemStack.isEmpty(item) || item.getItem().getFuelQuality() <= 0) continue;
-            int amount = (int) Math.ceil((recipe.getTimeSeconds() + .5) / item.getItem().getFuelQuality());
+            int amount = (int) Math.ceil((runs * recipe.getTimeSeconds() + .5) / item.getItem().getFuelQuality());
             if (amount < 1 || amount > item.getItem().getMaxStack()) continue;
             boolean spendsInputs = reserved.stream().filter(m -> useful(item.getItem(), List.of(m), false))
                 .anyMatch(m -> inventory.countRemovableMaterial(m) - amount < m.getQuantity());
@@ -1182,6 +1217,7 @@ final class BotEquipment {
                 for (short slot = 0; slot < outputs.getCapacity(); slot++) {
                     var stack = outputs.getItemStack(slot);
                     if (!ItemStack.isEmpty(stack) && stack.getItemId().equals(task.expectedOutput)) {
+                        if (processor.isActive() && stack.getQuantity() < task.expectedQuantity) return approach;
                         if (!inventory.canAddItemStack(stack)) return null;
                         outputs.moveItemStackFromSlot(slot, inventory);
                         // The furnace was empty when we loaded it. Two pieces of wood can also

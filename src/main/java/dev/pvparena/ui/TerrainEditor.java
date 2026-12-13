@@ -704,8 +704,9 @@ public final class TerrainEditor extends InteractiveCustomUIPage<TerrainEditor.D
                 add(rows, matchDraft, "BotGlider", "Bots usam planadores em descidas", true);
                 add(rows, matchDraft, "BotBuilding", "Bots colocam blocos para vencer obstáculos", true);
                 add(rows, matchDraft, "BotCount", "Quantidade de bots (0 desliga)", 0);
-                add(rows, matchDraft, "BotDifficulty", "Dificuldade dos bots (1 a 5)", 3);
+                add(rows, matchDraft, "BotDifficulty", "Dificuldade dos bots (1 a 10)", 3);
                 add(rows, matchDraft, "BotAggression", "Agressividade dos bots (0 a 100)", 50);
+                add(rows, matchDraft, "BotAttackBias", "Preferência por ataque dos bots (0 a 100)", 50);
                 add(rows, matchDraft, "HuntersTargetBots", "Caçadores também atacam bots jogadores", false);
                 add(rows, matchDraft, "BotHealthPercent", "Bots jogadores · ajuste de vida (%)", 0);
                 add(rows, matchDraft, "BotDamagePercent", "Bots jogadores · ajuste de dano (%)", 0);

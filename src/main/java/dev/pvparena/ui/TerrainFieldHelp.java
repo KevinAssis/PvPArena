@@ -119,7 +119,8 @@ final class TerrainFieldHelp {
             case "RuneShardCount", "TorchCount" -> "Número de unidades na pilha quando o saque é sorteado.";
             case "BotCount" -> "Quantidade de NPCs que participam do placar. Zero mantém apenas jogadores humanos.";
             case "BotCombatLog" -> "Grava decisões, ataques, dano e mortes em PvPCombat. Use durante testes.";
-            case "BotDifficulty" -> "De 1 a 5. Controla reação, acerto e dano-base dos bots jogadores.";
+            case "BotDifficulty" -> "De 1 a 10. Até 5, controla reação, acerto e dano-base. De 6 a 10, acrescenta melhorias de equipamento, combate, avaliação de risco, cooperação e disputa pela vitória.";
+            case "BotAttackBias" -> "De 0 a 100. Zero prioriza a retirada, 50 conserva o equilíbrio padrão e 100 aceita qualquer risco ao enfrentar um inimigo. Agressividade ainda controla a busca por adversários.";
             case "BotAggression" -> "De 0 a 100. Prioriza adversários em relação à coleta e aos objetivos.";
             case "BotHookshot" -> "Permite atravessar vãos com o gancho que o bot encontrar.";
             case "BotRanged" -> "Permite equipar arco, mirar e consumir flechas.";
