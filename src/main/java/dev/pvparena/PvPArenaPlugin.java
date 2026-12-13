@@ -30,6 +30,7 @@ import com.hypixel.hytale.server.core.universe.world.worldgen.provider.IWorldGen
 
 import dev.pvparena.commands.IslandsCommand;
 import dev.pvparena.commands.HistoryCommand;
+import dev.pvparena.world.MatchNetwork;
 import dev.pvparena.commands.StandingsCommand;
 import dev.pvparena.commands.MenuCommand;
 import dev.pvparena.commands.VoteCommand;
@@ -105,6 +106,7 @@ public class PvPArenaPlugin extends JavaPlugin {
         this.getEntityStoreRegistry().registerSystem(new DeathListener());
         this.getEntityStoreRegistry().registerSystem(new DamageModifier());
         this.getEntityStoreRegistry().registerSystem(new ArenaRace.Clock());
+        this.getEntityStoreRegistry().registerSystem(new MatchNetwork());
         this.getEntityStoreRegistry().registerSystem(new MatchBots.Clock());
         this.getEntityStoreRegistry().registerSystem(new MatchBots.Retaliation());
         this.getEntityStoreRegistry().registerSystem(new BotCombatLog.Hits());
@@ -129,6 +131,7 @@ public class PvPArenaPlugin extends JavaPlugin {
 
     @Override
     protected void shutdown() {
+        MatchNetwork.stop();
         if (replacedBenchTick && HytaleServer.get().getShutdownReason() == null && !ChunkStore.REGISTRY.isShutdown()) {
             ChunkStore.REGISTRY.unregisterSystem(IslandProcessingBench.class);
             ChunkStore.REGISTRY.registerSystem(new BenchSystems.ProcessingBenchTick(
@@ -177,6 +180,7 @@ public class PvPArenaPlugin extends JavaPlugin {
         teamsType = getEntityStoreRegistry().registerResource(MatchTeams.class, "PvPTeams", MatchTeams.CODEC);
         getCommandRegistry().registerCommand(new MatchTeams.Command());
         getCommandRegistry().registerCommand(new StandingsCommand());
+        MatchNetwork.setup(this);
         arenaCatalogType = this.getEntityStoreRegistry().registerResource(ArenaCatalog.class, "PvPArenas", ArenaCatalog.CODEC);
 
         this.getEventRegistry().registerGlobal(AllNPCsLoadedEvent.class, event -> IslandCreatures.refreshCatalog());
@@ -201,6 +205,7 @@ public class PvPArenaPlugin extends JavaPlugin {
             pending -> pending.thenApply(islandRecovery::onDrain));
         this.getEventRegistry().registerGlobal(RemoveWorldEvent.class, islandRecovery::onRemove);
         this.getEventRegistry().registerGlobal(RemovedPlayerFromWorldEvent.class, event -> {
+            MatchNetwork.leave(event.getHolder().getComponent(PlayerRef.getComponentType()));
             var world = event.getWorld();
             if (world.isAlive()) world.execute(() -> Hud.refresh(world));
         });

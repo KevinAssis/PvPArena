@@ -55,6 +55,23 @@ Admins with `killnerdado.pvp.resetworld` can edit terrain rules and preview the 
 
 For saves using the earlier **PvP** build, close the world, replace the old JAR and enable **PvPArena**. The mod identifier changed from `KillNERDADO:PvP` to `PvPArena:PvPArena`. The world generator, terrain profiles and asset IDs retain their existing names. Newly generated chunks grow native trees that yield logs and fall when the base is cut. Click the transit crystal away from a station to see the closest loaded station’s direction, elevation and distance.
 
+### Network diagnostics
+
+Admins with `pvparena.network` can check both settings with `/pvprede`. Both default to on.
+The server saves changes in `mods/PvPArena_PvPArena/network.properties`.
+
+- `/pvprede --ativo=false` turns off the optimizations and keeps the current logging setting.
+- `/pvprede --logs=false` stops diagnostic logging.
+- `/pvprede --ativo=true --logs=true` turns both back on.
+
+On the islands, the scoreboard skips unchanged fields and station markers reuse nearby terrain calculations.
+When a remote connection stays slow, the server temporarily limits new terrain sent to that player.
+Terrain may appear more slowly. View distance and combat rules stay the same.
+
+Look for `PvPNet` in the server log. Compare `rawMs`, `directMs` and `tickMs` with the traffic rates
+in bytes per second for entities, interactions, blocks and assets. A rate of -1 means a counter
+was unavailable or reset. The server cannot measure when a client displays an event.
+
 ### Build
 
 Use JDK 25 and the `HytaleServer.jar` supplied by a compatible Hytale installation. Set the environment variable `HYTALE_SERVER_JAR` to that file, then run:
@@ -109,6 +126,24 @@ Baixe o JAR em [GitHub Releases](https://github.com/KevinAssis/PvPArena/releases
 Administradores com `killnerdado.pvp.resetworld` podem editar o terreno e visualizar a seed em **Configuração avançada**. O editor importa e exporta perfis JSON com regras e terreno. Sobrescrever um perfil existente exige confirmação. **Regerar terreno** descarta os chunks gerados na instância das ilhas e os recria com a mesma seed. Faça uma cópia das construções que quiser preservar antes de usar a opção.
 
 Para atualizar um mundo que usava o antigo **PvP**, feche o mundo, substitua o JAR anterior e habilite **PvPArena**. O identificador do mod mudou de `KillNERDADO:PvP` para `PvPArena:PvPArena`. O gerador, os perfis de terreno e os IDs dos assets mantêm os nomes usados nos mundos existentes. As árvores de chunks novos rendem toras e caem ao cortar a base. Clique com o cristal de travessia fora de uma estação para ver a direção, a diferença de altura e a distância até a estação carregada mais próxima.
+
+### Diagnóstico de rede
+
+Administradores com a permissão `pvparena.network` podem consultar as duas opções com `/pvprede`.
+Ambas começam ativas. O servidor salva as alterações em `mods/PvPArena_PvPArena/network.properties`.
+
+- `/pvprede --ativo=false` desativa as otimizações e mantém a configuração atual dos logs.
+- `/pvprede --logs=false` interrompe o registro das métricas.
+- `/pvprede --ativo=true --logs=true` reativa ambos.
+
+Nas ilhas, o placar evita reenviar campos inalterados e os marcadores de estações reaproveitam cálculos
+do terreno próximo. Quando a conexão de um convidado fica lenta por vários segundos, o servidor limita
+temporariamente o envio de terreno novo para ele. O terreno pode aparecer mais devagar. O alcance da
+visão e as regras de combate permanecem iguais.
+
+Procure `PvPNet` no log do servidor. Compare `rawMs`, `directMs` e `tickMs` com as taxas em bytes
+por segundo de entidades, interações, blocos e recursos. Uma taxa de -1 indica contador indisponível
+ou reiniciado. O servidor não consegue medir quando o cliente exibe um evento.
 
 ### Compilar
 
