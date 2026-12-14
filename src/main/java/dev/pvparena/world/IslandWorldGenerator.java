@@ -15,6 +15,7 @@ import java.util.List;
 import java.util.Comparator;
 import java.util.ArrayDeque;
 import java.util.HashSet;
+import java.util.Set;
 import java.util.Random;
 import java.util.SplittableRandom;
 import java.util.function.Predicate;
@@ -728,10 +729,24 @@ record IslandWorldGenerator(int spacing, double frequency, int minRadius, int ma
             for (int lane = Math.min(prevCross, cross) - width / 2; lane < Math.max(prevCross, cross) + width - width / 2; lane++) {
                 int wx = east ? along : lane, wz = east ? lane : along;
                 int x = wx - startX, z = wz - startZ;
-                if (!inColumn(x, z) || blocks.getBlock(x, y, z) != 0) continue;
+                if (!inColumn(x, z)) continue;
                 boolean reserved = features.stream().anyMatch(f -> (f.arena() != null && f.arena().containsBlock(wx, y, wz))
                     || (f.workshop() != null && f.workshop().zone().containsBlock(wx, y, wz)));
-                if (!reserved) setBridgeDeck(blocks, x, y, z, rotation, supports);
+                if (reserved) continue;
+                int deck = blocks.getBlock(x, y, z);
+                boolean preserve = features.stream().anyMatch(f -> (f.arena() != null && f.arena().containsColumn(wx, wz))
+                    || (f.workshop() != null && f.workshop().zone().containsColumn(wx, wz))
+                    || (f.maze() != null && f.maze().covers(wx, wz, 0))
+                    || (f.lake() != null && f.lake().covers(wx, wz, 0)));
+                if (!preserve && (deck == 0 || deck == baseBlock || deck == surfaceBlock)) {
+                    for (int head = y + 1; head <= y + 2 && head < ChunkUtil.HEIGHT; head++) {
+                        int obstacle = blocks.getBlock(x, head, z);
+                        if (obstacle == baseBlock || obstacle == surfaceBlock) blocks.setBlock(x, head, z, 0, 0, 0);
+                    }
+                }
+                if (deck == 0 || (!preserve && (deck == baseBlock || deck == surfaceBlock))) {
+                    setBridgeDeck(blocks, x, y, z, rotation, supports);
+                }
             }
             if (useAnchors && along >= firstAnchor && along <= lastAnchor
                 && (along - firstAnchor) % anchors.spacing() == 0) {
@@ -845,8 +860,19 @@ record IslandWorldGenerator(int spacing, double frequency, int minRadius, int ma
 
     private record BotRoute(IslandScatter.Spot spot, IslandScatter.Spot first, double cost, double priority) {}
 
+    record Waypoint(Vector3dc point, IslandScatter.Link link) {}
+
     Vector3dc botWaypoint(int seed, Vector3dc position, Vector3dc target) {
+        var route = botRoute(seed, position, target, Set.of(), null);
+        return route == null ? null : route.point();
+    }
+
+    Waypoint botRoute(int seed, Vector3dc position, Vector3dc target, Set<IslandScatter.Link> closed,
+                      IslandScatter.Link crossing) {
         if (scatter == null || !(connectIslands || connectLayers)) return null;
+        if (crossing != null && !closed.contains(crossing) && onBridge(seed, position, crossing)) {
+            return bridgeWaypoint(seed, position, crossing);
+        }
         var origin = closestPlot(seed, position);
         var destination = closestPlot(seed, target);
         if (origin == null || destination == null || origin.equals(destination)) return null;
@@ -861,6 +887,8 @@ record IslandWorldGenerator(int spacing, double frequency, int minRadius, int ma
             if (routeDistance(route.spot(), destination) < routeDistance(closest.spot(), destination)) closest = route;
             if (route.spot().equals(destination)) break;
             for (var next : scatter.neighbours(seed, route.spot(), connectIslands)) {
+                if (closed.contains(new IslandScatter.Link(route.spot(), next))
+                    || closed.contains(new IslandScatter.Link(next, route.spot()))) continue;
                 double cost = route.cost() + routeDistance(route.spot(), next);
                 if (cost >= costs.getOrDefault(next, Double.POSITIVE_INFINITY)) continue;
                 costs.put(next, cost);
@@ -870,7 +898,28 @@ record IslandWorldGenerator(int spacing, double frequency, int minRadius, int ma
         }
         var next = closest.first();
         if (next == null) return null;
-        if (scatter.merged(seed, origin, next)) return new Vector3d(next.x() + .5, next.y() + 1, next.z() + .5);
+        return bridgeWaypoint(seed, position, new IslandScatter.Link(origin, next));
+    }
+
+    private boolean onBridge(int seed, Vector3dc position, IslandScatter.Link link) {
+        var from = link.from();
+        var to = link.to();
+        if (scatter.merged(seed, from, to)) return false;
+        double dx = (double) to.x() - from.x(), dz = (double) to.z() - from.z();
+        double length = Math.hypot(dx, dz);
+        double first = bridgeLanding(seed, from, dx, dz, length);
+        double last = 1 - bridgeLanding(seed, to, dx, dz, length);
+        if (last <= first) return false;
+        double along = ((position.x() - from.x()-.5) * dx + (position.z() - from.z()-.5) * dz) / (length * length);
+        double cross = Math.abs((position.x() - from.x()-.5) * dz - (position.z() - from.z()-.5) * dx) / length;
+        double height = from.y() + 1 + (to.y() - from.y()) * Math.clamp((along - first) / (last - first), 0, 1);
+        return along >= first - 1 / length && along < last + 2 / length && cross <= 3 && Math.abs(position.y() - height) < 2.5;
+    }
+
+    private Waypoint bridgeWaypoint(int seed, Vector3dc position, IslandScatter.Link link) {
+        var origin = link.from();
+        var next = link.to();
+        if (scatter.merged(seed, origin, next)) return new Waypoint(new Vector3d(next.x() + .5, next.y() + 1, next.z() + .5), link);
         double dx = (double) next.x() - origin.x(), dz = (double) next.z() - origin.z();
         double length = Math.hypot(dx, dz);
         double first = bridgeLanding(seed, origin, dx, dz, length);
@@ -881,12 +930,12 @@ record IslandWorldGenerator(int spacing, double frequency, int minRadius, int ma
         double landing = first + (last - first) * Math.clamp((along - first) / (last - first), 0, 1);
         double deckY = origin.y() + 1 + (next.y() - origin.y()) * (landing - first) / (last - first);
         if (along < first - 3 / length || cross > 4 || Math.abs(position.y() - deckY) > 4) {
-            return new Vector3d(origin.x() + dx * first + .5, origin.y() + 1, origin.z() + dz * first + .5);
+            return new Waypoint(new Vector3d(origin.x() + dx * first + .5, origin.y() + 1, origin.z() + dz * first + .5), link);
         }
-        double step = Math.min(last, Math.max(first, along) + 14 / length);
-        return new Vector3d(origin.x() + dx * step + .5,
-            origin.y() + 1 + (next.y() - origin.y()) * (step - first) / (last - first),
-            origin.z() + dz * step + .5);
+        double step = Math.min(Math.min(1, last + 4 / length), Math.max(first, along) + 10 / length);
+        return new Waypoint(new Vector3d(origin.x() + dx * step + .5,
+            origin.y() + 1 + (next.y() - origin.y()) * (Math.min(last, step) - first) / (last - first),
+            origin.z() + dz * step + .5), link);
     }
 
     private IslandScatter.Spot closestPlot(int seed, Vector3dc position) {
@@ -1089,42 +1138,109 @@ record IslandWorldGenerator(int spacing, double frequency, int minRadius, int ma
         }
     }
 
-    List<Site> prospectingSites(int seed, Vector3dc position) {
+    record Shaft(int x, int z, int top, int bottom, int firstFloor, int outside) {
+        Shaft(int x, int z, int top, int bottom) {
+            this(x, z, top, bottom, top - IslandInterior.FIRST_FLOOR_DEPTH + 1, top + 1);
+        }
+
+        boolean needsExit(double y) {
+            return y >= bottom - 1 && y <= top + 2 && Math.abs(y - outside) > 2;
+        }
+    }
+
+    List<Shaft> botShafts(int seed, Vector3dc position) {
         int x = (int) Math.floor(position.x()), z = (int) Math.floor(position.z());
-        var sites = new ArrayList<Site>();
-        for (var plot : plots(seed, x - 34, z - 34, x + 34, z + 34)) {
+        var result = new ArrayList<Shaft>();
+        for (var plot : plots(seed, x - 30, z - 30, x + 30, z + 30)) {
             var features = features(seed, plot);
             var maze = features.maze();
-            if (maze != null && Math.abs(position.y() - (maze.y() + 1)) <= 2) {
-                int inside = Math.max(1, maze.half() - 2);
+            if (maze != null && maze.covers(x, z, 5) && position.y() >= maze.y() - 2 && position.y() <= maze.roof() + 3) {
+                maze.addShafts(result);
+            }
+            var interior = features.interior();
+            if (interior == null || Math.abs(position.y() - plot.land().y()) > thickness + 3) continue;
+            result.add(new Shaft(plot.x() + IslandInterior.SHAFT_X, plot.z() + IslandInterior.SHAFT_Z,
+                plot.land().y(), plot.land().y() + interior.shaftBottom()));
+        }
+        return result;
+    }
+
+    List<Site> starterSites(int seed, Vector3dc position) {
+        if (starter == null) return List.of();
+        int x = (int) Math.floor(position.x()), z = (int) Math.floor(position.z());
+        var sites = new ArrayList<Site>();
+        for (var plot : plots(seed, x - 80, z - 80, x + 80, z + 80)) {
+            var features = features(seed, plot);
+            var maze = features.maze();
+            if (maze != null && maze.standalone()) continue;
+            var land = plot.land();
+            for (int wx = plot.x() - land.radius(); wx <= plot.x() + land.radius(); wx++) {
+                int dx = wx - plot.x();
+                if (Math.floorMod(wx, 5) != 1 || Math.abs(dx) <= bridgeWidth) continue;
+                for (int wz = plot.z() - land.radius(); wz <= plot.z() + land.radius(); wz++) {
+                    int dz = wz - plot.z();
+                    if (Math.floorMod(wz, 5) != 1 || Math.abs(dz) <= bridgeWidth
+                        || dx * dx + dz * dz >= land.radius() * land.radius()
+                        || (maze != null && maze.covers(wx, wz, 1))
+                        || (features.arena() != null && features.arena().containsColumn(wx, wz))
+                        || (features.workshop() != null && features.workshop().zone().containsColumn(wx, wz))
+                        || (features.lake() != null && features.lake().covers(wx, wz, 0))) continue;
+                    if (Math.floorMod(Math.floorDiv(wx, 5) + Math.floorDiv(wz, 5), 4) != 0) continue;
+                    int y = surfaceHeight(land, wx, wz, dx, dz, features.arena(), features.workshop());
+                    if (starterDecoration(seed, wx, wz, y) == starter.cache()) {
+                        var site = new Site(wx, y + 1, wz, SiteKind.PLAIN);
+                        if (IslandSpawns.distanceSquared(site, position) <= 80 * 80) sites.add(site);
+                    }
+                }
+            }
+        }
+        sites.sort(Comparator.comparingDouble(site -> IslandSpawns.distanceSquared(site, position)));
+        return sites;
+    }
+
+    List<Site> prospectingSites(int seed, Vector3dc position, boolean preferMaze, boolean needPot) {
+        int x = (int) Math.floor(position.x()), z = (int) Math.floor(position.z());
+        var sites = new ArrayList<Site>();
+        var mazeSites = new HashSet<Site>();
+        int range = needPot ? 150 : 104;
+        for (var plot : plots(seed, x - range, z - range, x + range, z + range)) {
+            var features = features(seed, plot);
+            var maze = features.maze();
+            if (maze != null) {
+                int first = sites.size();
+                int inside = Math.max(1, maze.half() - 1);
                 for (int side : new int[] {-inside, inside}) {
                     sites.add(new Site(maze.x() + side, maze.y() + 1, maze.z(), SiteKind.INTERIOR));
                     sites.add(new Site(maze.x(), maze.y() + 1, maze.z() + side, SiteKind.INTERIOR));
                 }
+                if (maze.covers(x, z, 12)) {
+                    var island = new IslandKey(plot.x(), plot.z(), plot.layer());
+                    maze.addSpawns(sites, island, x - 14, z - 14, x + 14, z + 14);
+                }
+                if (preferMaze) mazeSites.addAll(sites.subList(first, sites.size()));
             }
             var interior = features.interior();
-            int floor = (int) Math.floor(position.y()) - plot.land().y();
             if (interior == null) continue;
-            if (floor >= 0 && floor <= 3) {
-                // An exposed first-floor opening can be useful; the bot checks that it can walk both ways.
-                for (int offset : new int[] {-3, 3}) {
-                    if (interior.open(offset, -3, 0, thickness)) sites.add(new Site(plot.x() + offset,
-                        plot.land().y() - 3, plot.z(), SiteKind.INTERIOR));
-                    if (interior.open(0, -3, offset, thickness)) sites.add(new Site(plot.x(),
-                        plot.land().y() - 3, plot.z() + offset, SiteKind.INTERIOR));
-                }
+            int floor = (int) Math.floor(position.y()) - plot.land().y();
+            int shaftX = plot.x() + IslandInterior.SHAFT_X, shaftZ = plot.z() + IslandInterior.SHAFT_Z;
+            double shaftDistance = position.distanceSquared(shaftX, plot.land().y(), shaftZ);
+            if (shaftDistance > 13 * 13 && floor > 0) {
+                sites.add(new Site(shaftX - 1, plot.land().y() + 1, shaftZ, SiteKind.PLAIN));
                 continue;
             }
-            if (floor >= 0 || floor < interior.shaftBottom()) continue;
-            int dx = x - plot.x(), dz = z - plot.z();
-            if (Math.hypot(dx, dz) >= plot.land().radius()) continue;
-            for (int offset : new int[] {-8, -4, 4, 8}) {
-                if (interior.open(dx + offset, floor, dz, thickness)) sites.add(new Site(x + offset, plot.land().y() + floor, z, SiteKind.INTERIOR));
-                if (interior.open(dx, floor, dz + offset, thickness)) sites.add(new Site(x, plot.land().y() + floor, z + offset, SiteKind.INTERIOR));
+            for (int depth = -IslandInterior.FIRST_FLOOR_DEPTH + 1; depth >= interior.shaftBottom(); depth -= IslandInterior.FLOOR_STEP) {
+                if (floor <= 0 && Math.abs(floor - depth) > IslandInterior.FLOOR_STEP + 1) continue;
+                for (int offset : new int[] {-16, -12, -8, -4, 4, 8, 12, 16}) {
+                    if (interior.open(offset, depth, 0, thickness))
+                        sites.add(new Site(plot.x() + offset, plot.land().y() + depth, plot.z(), SiteKind.INTERIOR));
+                    if (interior.open(0, depth, offset, thickness))
+                        sites.add(new Site(plot.x(), plot.land().y() + depth, plot.z() + offset, SiteKind.INTERIOR));
+                }
             }
         }
-        sites.removeIf(site -> IslandSpawns.distanceSquared(site, position) > 40 * 40);
-        sites.sort(Comparator.comparingDouble(site -> IslandSpawns.distanceSquared(site, position)));
+        sites.removeIf(site -> IslandSpawns.distanceSquared(site, position) > (needPot && mazeSites.contains(site) ? 150 * 150 : 108 * 108));
+        sites.sort(Comparator.comparing((Site site) -> needPot && !mazeSites.contains(site))
+            .thenComparingDouble(site -> BotSearch.prospectCost(site, position, mazeSites.contains(site))));
         return sites;
     }
 
@@ -1211,6 +1327,30 @@ record IslandWorldGenerator(int spacing, double frequency, int minRadius, int ma
         return locations;
     }
 
+    // Resolve distant map landmarks in one pass through the plots. This never loads chunks.
+    record WorkshopHint(Arena site, String bench, int tier) {}
+
+    private static int workshopTierIndex(int seed, Workshop workshop) {
+        var zone = workshop.zone();
+        return Math.floorMod(IslandScatter.mix(seed ^ 0x9437A2, zone.x(), zone.z(), zone.y()), workshop.bench().tiers().size());
+    }
+
+    List<WorkshopHint> workshopHints(int seed, Vector3dc origin, int range) {
+        int x = (int) Math.floor(origin.x()), z = (int) Math.floor(origin.z());
+        var hints = new ArrayList<WorkshopHint>();
+        for (var plot : plots(seed, x - range, z - range, x + range, z + range)) {
+            var workshop = plotWorkshop(seed, plot, plotArena(seed, plot));
+            if (workshop == null) continue;
+            var a = workshop.zone();
+            if (origin.distanceSquared(a.x(), a.y(), a.z()) > (double) range * range) continue;
+            var bench = BlockType.getAssetMap().getAsset(workshop.bench().block()).getBench();
+            if (bench != null) hints.add(new WorkshopHint(a, bench.getId(),
+                workshop.bench().minTier() + workshopTierIndex(seed, workshop)));
+        }
+        hints.sort(Comparator.comparingDouble(h -> origin.distanceSquared(h.site.x(), h.site.y(), h.site.z())));
+        return hints;
+    }
+
     int workshopBlock(int seed, Arena location) {
         int x = location.x(), z = location.z();
         for (Plot plot : plots(seed, x, z, x, z)) {
@@ -1271,7 +1411,7 @@ record IslandWorldGenerator(int spacing, double frequency, int minRadius, int ma
     private void placeBench(int seed, GeneratedChunk generated, int startX, int startZ, Workshop workshop) {
         Arena zone = workshop.zone();
         var bench = workshop.bench();
-        int tierIndex = Math.floorMod(IslandScatter.mix(seed ^ 0x9437A2, zone.x(), zone.z(), zone.y()), bench.tiers().size());
+        int tierIndex = workshopTierIndex(seed, workshop);
         int tier = bench.minTier() + tierIndex;
         placeWorkshopPart(generated, startX, startZ, zone, bench.tiers().get(tierIndex), tier,
             tier > 1 || !bench.companions().isEmpty());
@@ -1398,18 +1538,21 @@ record IslandWorldGenerator(int spacing, double frequency, int minRadius, int ma
                 if (starter != null && !underwater && !protectedColumn && !shaft && distanceSquared < radiusSquared
                     && Math.abs(dx) > bridgeWidth && Math.abs(dz) > bridgeWidth
                     && Math.floorMod(wx, 5) == 1 && Math.floorMod(wz, 5) == 1) {
-                    SplittableRandom random = new SplittableRandom(seed ^ wx * 0xCB24D0A5L ^ wz * 0x812CBF53L ^ (long) topY);
-                    if (random.nextDouble() < starter.frequency()) {
-                        int prop = switch (Math.floorMod(Math.floorDiv(wx, 5) + Math.floorDiv(wz, 5), 4)) {
-                            case 0 -> starter.cache();
-                            case 1 -> starter.rubble();
-                            default -> starter.bush();
-                        };
-                        placeDecoration(blocks, x, topY + 1, z, prop, supports, wx, wz);
-                    }
+                    int prop = starterDecoration(seed, wx, wz, topY);
+                    if (prop != 0) placeDecoration(blocks, x, topY + 1, z, prop, supports, wx, wz);
                 }
             }
         }
+    }
+
+    private int starterDecoration(int seed, int x, int z, int y) {
+        var random = new SplittableRandom(seed ^ x * 0xCB24D0A5L ^ z * 0x812CBF53L ^ (long) y);
+        if (random.nextDouble() >= starter.frequency()) return 0;
+        return switch (Math.floorMod(Math.floorDiv(x, 5) + Math.floorDiv(z, 5), 4)) {
+            case 0 -> starter.cache();
+            case 1 -> starter.rubble();
+            default -> starter.bush();
+        };
     }
 
     private static void placeDecoration(GeneratedBlockChunk blocks, int x, int y, int z, int block,

@@ -5,10 +5,10 @@ import java.util.Random;
 
 record IslandInterior(double frequency, double caveFrequency, double caveRoughness, Range floors, Range corridors, Range rooms,
                       int roomSpacing, double roomFrequency, int ladder, List<Ore> ores) {
-    private static final int FLOOR_STEP = 5;
-    private static final int FIRST_FLOOR_DEPTH = 4;
-    private static final int SHAFT_X = 2;
-    private static final int SHAFT_Z = 2;
+    static final int FLOOR_STEP = 5;
+    static final int FIRST_FLOOR_DEPTH = 4;
+    static final int SHAFT_X = 2;
+    static final int SHAFT_Z = 2;
 
     record Range(int min, int max, double deviation) {
         int sample(Random random) {

@@ -44,6 +44,8 @@ public final class IslandTransit {
     private static final int ARENA_BUFFER = 32;
     private static final int RACE_LOCK_SECONDS = 12;
 
+    record BotTrip(Site source, List<Site> destinations, Arena arena, Vector3dc goal, Arena workshop) {}
+
     private IslandTransit() {}
 
     record Settings(boolean enabled, int range, int waitSeconds, int cooldown) {}
@@ -110,11 +112,100 @@ public final class IslandTransit {
         }
         state.travelling = true;
         tell.accept("Travessia em " + settings.waitSeconds() + " s. Permaneça no cristal.");
-        new Trip(ref, islands, departure, targets, arena, now, state).check(world, store, tell);
+        new Trip(ref, islands, departure, targets, arena, now, state, true).check(world, store, tell);
+    }
+
+    static BotTrip planBotTrip(Ref<EntityStore> actor, Store<EntityStore> store, World world,
+                              IslandWorldGenerator islands, Vector3dc position, Vector3dc goal, boolean objective,
+                              Arena workshop, BotWorkshopRoutes routes, double time) {
+        if (!islands.mobility().travel().enabled() || IslandTerrainReset.isRunning(world)
+            || !IslandMobility.available(store, actor) || position.distanceSquared(goal) < 38 * 38) return null;
+        var state = store.getComponent(actor, PvPArenaPlugin.instance.mobilityState);
+        long now = System.nanoTime();
+        var race = ArenaRace.get(store);
+        // Start walking toward a crystal before the cooldown ends. beginBotTrip enforces the actual deadline.
+        double remaining = state == null || state.travelAgain == 0 ? 0 : Math.max(0, (state.travelAgain - now) * 1e-9);
+        if (remaining > (workshop == null ? 0 : 24) || race.travelLocked(RACE_LOCK_SECONDS)
+            || (state != null && (state.travelling || recentCombat(state, now)))) return null;
+        int seed = (int) world.getWorldConfig().getSeed();
+        var at = BotHookshot.site(position);
+        var settings = islands.mobility().travel();
+        boolean marked = islands.mobility().mapMarkers();
+        int radius = marked && workshop != null ? 88 : marked && position.distanceSquared(goal) >= 120 * 120 ? 76 : 34;
+        var sources = islands.stations(seed, at.x(), at.z(), radius).stream()
+            .filter(site -> IslandSpawns.distanceSquared(site, position) <= radius * radius)
+            .filter(site -> Math.abs(site.y() - position.y()) <= 6)
+            .filter(site -> workshop == null || !routes.blocked(site, workshop, time))
+            .filter(site -> IslandMobility.present(world, site, islands.mobility().pad())
+                || (marked && BotHookshot.blockAt(world, site.x(), site.y() - 1, site.z()) < 0))
+            .sorted(Comparator.comparingDouble(site -> IslandSpawns.distanceSquared(site, position)))
+            .limit(workshop == null ? 1 : 3).toList();
+        if (sources.isEmpty()) return null;
+        var arena = race.activeArena();
+        var first = sources.getFirst();
+        // Share a single terrain query among departures. destinations still checks the exact range per source.
+        var stations = sources.size() == 1 ? islands.stations(seed, first.x(), first.z(), settings.range())
+            : islands.stations(seed, at.x(), at.z(), settings.range() + radius);
+        BotTrip best = null;
+        double bestCost = Double.POSITIVE_INFINITY;
+        for (var source : sources) {
+            var aim = new Vector3d(goal).sub(source.x() + .5, source.y(), source.z() + .5);
+            var direction = botDirection(aim, objective && arena != null);
+            aim.y = 0;
+            if (aim.lengthSquared() > 0) aim.normalize();
+            var targets = destinations(stations, source, aim, arena, direction, settings.range(), goal);
+            if (targets.isEmpty()) continue;
+            double walk = Math.sqrt(IslandSpawns.distanceSquared(source, position));
+            if (workshop != null) {
+                targets = targets.stream().sorted(Comparator.comparingDouble(site ->
+                    landingCost(site, goal) - routes.landingBonus(source, site, workshop, time))).toList();
+            }
+            var landing = targets.getFirst();
+            double cost = Math.max(walk, remaining * 3) + landingCost(landing, goal);
+            if (workshop == null) {
+                if (walk > 34 && cost + MIN_ROUTE >= position.distance(goal)) continue;
+            } else {
+                // Nearby islands can be many floors apart. Price both walks, including the return to a known pad.
+                if (cost + 12 >= position.distance(goal) + 2 * Math.abs(position.y() - goal.y())) continue;
+                cost -= routes.landingBonus(source, landing, workshop, time);
+            }
+            if (cost < bestCost) {
+                bestCost = cost;
+                best = new BotTrip(source, targets, arena, new Vector3d(goal), workshop);
+            }
+        }
+        return best;
+    }
+
+    static Direction botDirection(Vector3dc offset, boolean arena) {
+        if (arena) return Direction.ARENA;
+        if (Math.abs(offset.y()) >= Math.max(MIN_HEIGHT_CHANGE, Math.hypot(offset.x(), offset.z()))) {
+            return offset.y() > 0 ? Direction.UP : Direction.DOWN;
+        }
+        return Direction.AHEAD;
+    }
+
+    static boolean travelling(Store<EntityStore> store, Ref<EntityStore> actor) {
+        var state = store.getComponent(actor, PvPArenaPlugin.instance.mobilityState);
+        return state != null && state.travelling;
+    }
+
+    static boolean beginBotTrip(Ref<EntityStore> actor, Store<EntityStore> store, World world,
+                                IslandWorldGenerator islands, BotTrip plan, Vector3dc position) {
+        if (IslandSpawns.distanceSquared(plan.source(), position) > .6
+            || !IslandMobility.present(world, plan.source(), islands.mobility().pad())) return false;
+        var state = store.ensureAndGetComponent(actor, PvPArenaPlugin.instance.mobilityState);
+        long now = System.nanoTime();
+        if (recentCombat(state, now) || state.travelling || (state.travelAgain != 0 && state.travelAgain - now > 0)
+            || ArenaRace.get(store).travelLocked(RACE_LOCK_SECONDS)) return false;
+        state.travelling = true;
+        new Trip(actor, islands, plan.source(), plan.destinations(), plan.arena(), now, state, false)
+            .check(world, store, message -> {});
+        return true;
     }
 
     private record Trip(Ref<EntityStore> ref, IslandWorldGenerator islands, Site source, List<Site> targets,
-                        Arena arena, long started, IslandMobility.State state) {
+                        Arena arena, long started, IslandMobility.State state, boolean player) {
         boolean ready(Store<EntityStore> store, World world) {
             if (!IslandMobility.available(store, ref) || !world.isAlive() || IslandTerrainReset.isRunning(world)
                 || world.getChunkStore().getGenerator() != islands || recentCombat(state, System.nanoTime())) return false;
@@ -145,8 +236,13 @@ public final class IslandTransit {
                 return;
             }
             Site target = targets.get(index);
-            world.getChunkStore().getChunkReferenceAsync(ChunkUtil.indexChunkFromBlock(target.x(), target.z()), GetChunkFlags.SET_TICKING)
-                .copy().orTimeout(8, TimeUnit.SECONDS).whenCompleteAsync((loaded, failure) -> {
+            var chunks = world.getChunkStore();
+            var landing = player
+                ? chunks.getChunkReferenceAsync(ChunkUtil.indexChunkFromBlock(target.x(), target.z()), GetChunkFlags.SET_TICKING)
+                : chunks.getChunkSectionReferenceAtBlockAsync(target.x(), target.y() - 1, target.z(), GetChunkFlags.SET_TICKING)
+                    .thenCompose(ground -> ground == null ? CompletableFuture.completedFuture(null)
+                        : chunks.getChunkSectionReferenceAtBlockAsync(target.x(), target.y() + 1, target.z(), GetChunkFlags.SET_TICKING));
+            landing.copy().orTimeout(8, TimeUnit.SECONDS).whenCompleteAsync((loaded, failure) -> {
                     if (!ready(store, world)) {
                         finish(tell, "Travessia cancelada antes da chegada.");
                         return;
@@ -158,8 +254,11 @@ public final class IslandTransit {
                     }
                     var transform = store.getComponent(ref, TransformComponent.getComponentType());
                     state.travelAgain = System.nanoTime() + TimeUnit.SECONDS.toNanos(islands.mobility().travel().cooldown());
-                    store.putComponent(ref, Teleport.getComponentType(), Teleport.createForPlayer(
-                        new Vector3d(target.x() + .5, target.y(), target.z() + .5), transform.getRotation()));
+                    var arrival = new Vector3d(target.x() + .5, target.y(), target.z() + .5);
+                    store.putComponent(ref, Teleport.getComponentType(), player
+                        ? Teleport.createForPlayer(arrival, transform.getRotation())
+                        : Teleport.createExact(arrival, transform.getRotation()));
+                    if (!player) BotCombatLog.gear(ref, "travel", "station");
                     finish(tell, "Você chegou a outra estação.");
                 }, world);
         }
@@ -175,6 +274,11 @@ public final class IslandTransit {
     }
 
     static List<Site> destinations(List<Site> stations, Site source, Vector3dc aim, Arena arena, Direction direction, int range) {
+        return destinations(stations, source, aim, arena, direction, range, null);
+    }
+
+    private static List<Site> destinations(List<Site> stations, Site source, Vector3dc aim, Arena arena,
+                                            Direction direction, int range, Vector3dc goal) {
         var from = new Vector3d(source.x() + .5, source.y(), source.z() + .5);
         var center = arena == null ? null : new Vector3d(arena.x() + .5, arena.y() + 1, arena.z() + .5);
         double originDistance = center == null ? 0 : from.distance(center);
@@ -182,6 +286,7 @@ public final class IslandTransit {
             .filter(site -> {
                 double distance = IslandSpawns.distanceSquared(site, from);
                 if (distance < MIN_ROUTE * MIN_ROUTE || distance > (double) range * range) return false;
+                if (goal != null && Math.sqrt(IslandSpawns.distanceSquared(site, goal)) + MIN_ROUTE > from.distance(goal)) return false;
                 double toArena = center == null ? 0 : Math.sqrt(IslandSpawns.distanceSquared(site, center));
                 if (arena != null && toArena <= (double) arena.radius() + ARENA_BUFFER) return false;
                 int height = site.y() - source.y();
@@ -194,8 +299,15 @@ public final class IslandTransit {
                         yield dx * aim.x() + dz * aim.z() >= .55 * Math.hypot(dx, dz) && (dx != 0 || dz != 0);
                     }
                 };
-            }).sorted(Comparator.comparingDouble(site -> IslandSpawns.distanceSquared(site, direction == Direction.ARENA ? center : from)))
+            }).sorted(Comparator.comparingDouble(site -> goal == null
+                ? IslandSpawns.distanceSquared(site, direction == Direction.ARENA ? center : from)
+                : landingCost(site, goal)))
             .limit(5).toList();
+    }
+
+    // Two nearby map markers can be separated by an entire island layer.
+    static double landingCost(Site site, Vector3dc goal) {
+        return Math.sqrt(IslandSpawns.distanceSquared(site, goal)) + 3 * Math.abs(site.y() - goal.y());
     }
 
     public static final class Combat extends DamageEventSystem {
@@ -217,11 +329,12 @@ public final class IslandTransit {
             var attacker = source.getRef();
             long now = System.nanoTime();
             var stateType = PvPArenaPlugin.instance.mobilityState;
-            if (chunk.getComponent(index, PlayerRef.getComponentType()) != null) {
+            if (chunk.getComponent(index, PlayerRef.getComponentType()) != null
+                || MatchBots.body(chunk.getReferenceTo(index), store) != null) {
                 buffer.ensureAndGetComponent(chunk.getReferenceTo(index), stateType).combatAt = now;
             }
             if (attacker != null && attacker.isValid() && attacker.getStore() == store
-                && store.getComponent(attacker, PlayerRef.getComponentType()) != null) {
+                && (store.getComponent(attacker, PlayerRef.getComponentType()) != null || MatchBots.body(attacker, store) != null)) {
                 buffer.ensureAndGetComponent(attacker, stateType).combatAt = now;
             }
         }

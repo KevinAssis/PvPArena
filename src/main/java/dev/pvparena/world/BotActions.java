@@ -109,6 +109,44 @@ final class BotActions {
         return true;
     }
 
+    static Vector3d skyGlideTarget(World world, IslandWorldGenerator generator, Vector3dc feet, Vector3dc goal) {
+        var candidates = generator.spawnSites((int) world.getWorldConfig().getSeed(), feet.x(), feet.z(), 58).stream()
+            .filter(site -> site.kind() != IslandWorldGenerator.SiteKind.INTERIOR && feet.y() - site.y() >= 4)
+            .map(site -> new Vector3d(site.x() + .5, site.y(), site.z() + .5))
+            .filter(point -> Math.hypot(point.x - feet.x(), point.z - feet.z()) <= Math.min(60, (feet.y() - point.y) * 1.65))
+            .sorted(java.util.Comparator.comparingDouble(point -> point.distanceSquared(goal) + .25 * point.distanceSquared(feet)))
+            .limit(12).toList();
+        if (candidates.isEmpty()) return null;
+        var start = new Vector3d(feet).add(0, 1, 0);
+        for (var point : candidates) {
+            var landing = new Vector3d(point).add(0, 1, 0);
+            double distance = start.distance(landing);
+            var approach = landing.lerp(start, Math.min(1, 16 / distance), new Vector3d());
+            if (IslandSpawns.safe(world, BotHookshot.site(point))
+                && BotHookshot.clear(world, approach, landing, .4) && clearKnownFlight(world, start, approach)) return point;
+        }
+        var chunks = world.getChunkStore();
+        var ideal = candidates.getFirst();
+        int samples = Math.max(1, (int) Math.ceil(feet.distance(ideal) / 16));
+        for (int i = 1; i <= samples; i++) {
+            var sample = BotHookshot.site(feet.lerp(ideal, (double) i / samples, new Vector3d()));
+            chunks.getChunkSectionReferenceAtBlockAsync(sample.x(), sample.y(), sample.z(),
+                com.hypixel.hytale.server.core.universe.world.storage.GetChunkFlags.SET_TICKING);
+        }
+        return null;
+    }
+
+    private static boolean clearKnownFlight(World world, Vector3dc from, Vector3dc to) {
+        int samples = Math.max(1, (int) Math.ceil(from.distance(to)));
+        var point = new Vector3d();
+        for (int step = 0; step < samples; step++) {
+            from.lerp(to, (double) step / samples, point);
+            var site = BotHookshot.site(point);
+            if (BotHookshot.blockAt(world, site.x(), site.y(), site.z()) > 0) return false;
+        }
+        return true;
+    }
+
     static Vector3d glideTarget(World world, Vector3dc feet, Vector3dc goal) {
         var start = BotHookshot.site(feet);
         if (!IslandSpawns.safe(world, start)) return null;

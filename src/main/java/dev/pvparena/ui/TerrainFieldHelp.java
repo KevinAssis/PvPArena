@@ -114,8 +114,10 @@ final class TerrainFieldHelp {
             case "HuntItem", "HuntItemCount" -> "Item ou quantidade recebida ao concluir um contrato. Quantidade zero desativa o item.";
             case "HuntLoot" -> "Acrescenta ao contrato um saque da criatura-alvo quando disponível.";
             case "HuntPoints" -> "Pontos de vitória recebidos ao concluir um contrato.";
+            case "MediumLeatherChance" -> "Chance de três couros médios por pote de labirinto. Substitui a chance base desse couro para todos.";
+            case "AdvancedMaterialChance" -> "Cada material tem um sexto desta chance. O couro médio pode ter uma chance própria.";
             case "StarterTorchChance", "MazeTorchChance", "HookshotChance", "RuneChance", "RuneShardChance",
-                "BuildingMaterialChance", "AdvancedMaterialChance", "Chance" -> "Probabilidade de encontrar a recompensa indicada na fonte de saque.";
+                "BuildingMaterialChance", "Chance" -> "Probabilidade de encontrar a recompensa indicada na fonte de saque.";
             case "RuneShardCount", "TorchCount" -> "Número de unidades na pilha quando o saque é sorteado.";
             case "BotCount" -> "Quantidade de NPCs que participam do placar. Zero mantém apenas jogadores humanos.";
             case "BotCombatLog" -> "Grava decisões, ataques, dano e mortes em PvPCombat. Use durante testes.";
