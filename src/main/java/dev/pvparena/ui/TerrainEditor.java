@@ -683,7 +683,10 @@ public final class TerrainEditor extends InteractiveCustomUIPage<TerrainEditor.D
                 add(rows, potions, "RuneChance", "Chance de runa por pote de labirinto (0 a 1)", 0.0);
                 add(rows, potions, "RuneShardChance", "Chance de fragmentos por pote de labirinto (0 a 1)", 0.0);
                 add(rows, potions, "BuildingMaterialChance", "Chance de blocos de construção por pote", 0.0);
-                add(rows, potions, "AdvancedMaterialChance", "Chance de couro e tecido avançados por pote", 0.0);
+                add(rows, potions, "AdvancedMaterialChance", "Chance base de materiais avançados por pote", 0.0);
+                double advanced = potions.getNumber("AdvancedMaterialChance", new BsonDouble(0)).doubleValue();
+                add(rows, potions, "MediumLeatherChance", "Chance de couro médio por pote (0 a 1)",
+                    PotionLoot.legacyLeatherChance(advanced));
                 add(rows, potions, "RuneShardCount", "Quantidade de fragmentos por saque", 2);
                 add(rows, potions, "TorchCount", "Tochas por saque", 4);
                 add(rows, potions, "Chance", "Chance de poção por pote (0 a 1)", PotionLoot.DEFAULT_CHANCE);

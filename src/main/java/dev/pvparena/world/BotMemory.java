@@ -13,9 +13,12 @@ final class BotMemory {
     enum Kind { CACHE, WEAPON, WOOD, ORE, DANGER, EMPTY }
 
     record Spot(Kind kind, Vector3dc point, int block, double until) {}
+    private record Visit(Vector3dc point, double until, boolean reached) {}
+    private final List<Visit> visits = new ArrayList<>();
     private final List<Spot> spots = new ArrayList<>();
     private final List<Arena> benches = new ArrayList<>();
     double scanAt;
+    boolean lookout;
     double workshopAt;
 
     void remember(Kind kind, Vector3dc point, int block, double now) {
@@ -23,6 +26,7 @@ final class BotMemory {
         spots.removeIf(s -> now >= s.until || (s.kind == kind && s.point.distanceSquared(point) < radius * radius));
         int limit = switch (kind) {
             case DANGER, EMPTY -> 6;
+            case ORE -> 32;
             case WEAPON -> 4;
             default -> 12;
         };
@@ -32,7 +36,7 @@ final class BotMemory {
         for (int i = spots.size() - 1; i >= 0; i--) {
             var old = spots.get(i);
             if (old.kind != kind) continue;
-            if (kind == Kind.ORE && old.block == block && ++sameOre >= 4) spots.remove(i);
+            if (kind == Kind.ORE && old.block == block && ++sameOre >= 6) spots.remove(i);
             else if (++count >= limit) spots.remove(i);
         }
         double ttl = switch (kind) {
@@ -40,7 +44,8 @@ final class BotMemory {
             case EMPTY -> 10;
             case WEAPON -> 12;
             case CACHE -> 70;
-            case WOOD, ORE -> 100;
+            case WOOD -> 100;
+            case ORE -> 600;
         };
         spots.add(new Spot(kind, new Vector3d(point), block, now + ttl));
     }
@@ -57,6 +62,60 @@ final class BotMemory {
             cost = Math.max(cost, (radius - point.distance(s.point)) * Math.min(1, (s.until - now) / 6));
         }
         return cost;
+    }
+
+    // A corridor directly above another one is a separate search area.
+    private static boolean nearby(Vector3dc a, Vector3dc b, double radius) {
+        return Math.abs(a.y() - b.y()) < 2 && a.distanceSquared(b) < radius * radius;
+    }
+
+    void survey(Vector3dc point, double now, boolean reached) {
+        visits.removeIf(v -> v.until <= now || (reached && !v.reached && nearby(v.point, point, 1)));
+        // Refresh the original position. Moving it a step at a time would erase the start of a corridor.
+        Vector3dc anchor = new Vector3d(point);
+        for (int i = visits.size() - 1; i >= 0; i--) {
+            var previous = visits.get(i);
+            if (previous.reached == reached && nearby(previous.point, point, 3)) {
+                anchor = visits.remove(i).point;
+                break;
+            }
+        }
+        if (visits.size() >= 96) visits.removeFirst();
+        visits.add(new Visit(anchor, now + (reached ? 360 : 35), reached));
+    }
+
+    boolean explored(Vector3dc point, double now) {
+        for (var v : visits) {
+            if (v.reached && v.until > now && nearby(point, v.point, 5)) return true;
+        }
+        return false;
+    }
+
+    boolean blocked(Vector3dc point, double now) {
+        for (var v : visits) {
+            if (!v.reached && v.until > now && nearby(point, v.point, 4)) return true;
+        }
+        return false;
+    }
+
+    // A previously seen vein can still be useful after changing tools or recipes.
+    Spot vein(Vector3dc from, double now, Predicate<Spot> eligible) {
+        return vein(from, now, 3, eligible);
+    }
+
+    Spot vein(Vector3dc from, double now, double minimumDistance, Predicate<Spot> eligible) {
+        Spot best = null;
+        double distance = 110 * 110;
+        for (var spot : spots) {
+            if (spot.kind != Kind.ORE || spot.until <= now) continue;
+            double d = from.distanceSquared(spot.point);
+            if (d < minimumDistance * minimumDistance || d >= distance || blocked(spot.point, now) || risk(spot.point, now) > 3) continue;
+            if (eligible.test(spot)) {
+                distance = d;
+                best = spot;
+            }
+        }
+        return best;
     }
 
     Spot supplies(Vector3dc from, double now, Predicate<Spot> eligible) {

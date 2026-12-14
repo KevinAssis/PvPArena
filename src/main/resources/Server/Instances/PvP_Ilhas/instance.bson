@@ -86,6 +86,7 @@
             "RuneShardChance": 0.18,
             "BuildingMaterialChance": 0.20,
             "AdvancedMaterialChance": 0.12,
+            "MediumLeatherChance": 0.15,
             "MazeTorchChance": 0.24,
             "StarterTorchChance": 0.25,
             "TorchCount": 4,

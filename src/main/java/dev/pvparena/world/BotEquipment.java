@@ -5,6 +5,7 @@ import java.util.Arrays;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.PriorityQueue;
@@ -22,6 +23,7 @@ import com.hypixel.hytale.component.Ref;
 import com.hypixel.hytale.component.RemoveReason;
 import com.hypixel.hytale.component.Store;
 import com.hypixel.hytale.math.util.ChunkUtil;
+import com.hypixel.hytale.protocol.BenchRequirement;
 import com.hypixel.hytale.protocol.BenchType;
 import com.hypixel.hytale.server.core.asset.type.blocktype.config.BlockType;
 import com.hypixel.hytale.server.core.asset.type.item.config.CraftingRecipe;
@@ -60,6 +62,8 @@ final class BotEquipment {
 
     static void refreshRecipes() {
         var recipes = CraftingRecipe.getAssetMap().getAssetMap().values().stream()
+            // CraftingManager requires a matching bench, including explicit Fieldcraft for hand crafting.
+            .filter(r -> r.getBenchRequirement() != null && r.getBenchRequirement().length > 0)
             .filter(r -> !r.isKnowledgeRequired() && r.getRequiredMemoriesLevel() <= 1 && r.getPrimaryOutput() != null
                 && r.getPrimaryOutput().getItemId() != null).toList();
         gear = recipes.stream().filter(r -> isGear(output(r)) || CRUDE_ARROW.equals(output(r)) || BotRunes.core(output(r)))
@@ -70,7 +74,8 @@ final class BotEquipment {
         basicPick = gear.stream().filter(r -> output(r).equals(BASIC_PICKAXE) && fieldcraft(r)).findFirst().orElse(null);
         hatchetRecipe = recipes.stream().filter(r -> output(r).equals(BASIC_HATCHET) && fieldcraft(r)).findFirst().orElse(null);
         var processors = new HashMap<String, CraftingRecipe>();
-        recipes.stream().filter(r -> r.getPrimaryOutput().getItemId().contains("_Bar")
+        recipes.stream().filter(r -> (r.getPrimaryOutput().getItemId().startsWith("Ingredient_Bar_")
+                || r.getPrimaryOutput().getItemId().startsWith("Ingredient_Leather_"))
                 && r.getBenchRequirement() != null && Arrays.stream(r.getBenchRequirement()).anyMatch(b -> b.type == BenchType.Processing)
                 && CraftingManager.getInputMaterials(r).size() == 1 && CraftingManager.getInputMaterials(r).getFirst().getItemId() != null
                 && CraftingManager.getInputMaterials(r).getFirst().getQuantity() > 0)
@@ -98,6 +103,23 @@ final class BotEquipment {
         BotMemory memory;
         boolean efficient;
         boolean working;
+        boolean preparing;
+        boolean metalTrip;
+        double stockCheckAt;
+        int lastMetalStock;
+        double hintsAt;
+        List<IslandWorldGenerator.WorkshopHint> hints = List.of();
+        double expeditionUntil;
+        double expeditionAgain;
+        double surveyAt;
+        double workshopSurveyAt;
+        Arena surveyWorkshop;
+        double surveyWorkshopUntil;
+        final Map<Arena, Double> triedWorkshops = new HashMap<>();
+        List<Arena> distantWorkshops = List.of();
+        Vector3dc surveyGoal;
+        BotMemory.Spot vein;
+        double surveyUntil;
         int expectedQuantity;
         double harvestAt;
         double pickupUntil;
@@ -105,20 +127,82 @@ final class BotEquipment {
         Plan plan;
         String deferred;
         double retryAt;
+        final Map<String, Double> scarceUntil = new HashMap<>();
+
         int missingCount;
         double progressAt;
+        final Map<Arena, Double> closestApproach = new HashMap<>();
+
         double reconsiderAt;
         List<Arena> workshops = List.of();
         CraftingRecipe recipe;
         Arena workshop;
         double finishes;
         double craftRemaining = -1;
+        double workshopDeadline;
+        Arena processorGoal;
+        Arena busyFurnace;
+        double retryFurnaceUntil;
+        double queueLimit;
+        float observedProgress;
+
+        void missedLoot(String id, double now) {
+            // Linen is guaranteed in ordinary maze pots. Other advanced drops are random.
+            if (id != null && PotionLoot.isAdvancedMaterial(id) && !"Ingredient_Fabric_Scrap_Linen".equals(id)) {
+                // The ingredient replaces the generic recipe timeout so finding it can unlock the plan immediately.
+                deferred = null;
+                scarceUntil.put(id, now + 120);
+            }
+        }
+
+        boolean waitingForLoot(String id, int deficit, double now) {
+            return deficit > 0 && now < scarceUntil.getOrDefault(id, 0.0);
+        }
+
+        void watchProcessor(Arena site, double now, float progress) {
+            if (!site.equals(busyFurnace)) {
+                busyFurnace = site;
+                retryFurnaceUntil = now + 42;
+                queueLimit = now + 68;
+            } else if (Float.isFinite(progress) && Float.isFinite(observedProgress) && progress != observedProgress) {
+                // Leave time for the last item and collection, without waiting through a second batch.
+                retryFurnaceUntil = Math.min(queueLimit, Math.max(retryFurnaceUntil, now + 10));
+            }
+            observedProgress = progress;
+        }
+
         Ref<ChunkStore> furnace;
+        Arena furnaceSite;
         String expectedOutput;
         ItemStack loadedFuel;
         Vector3dc exploration;
         Vector3dc previousExploration;
         double exploreUntil;
+
+        Arena workshopGoal(Vector3dc goal) {
+            var site = recipe != null ? workshop : processorGoal;
+            return metalTrip && site != null && goal.distanceSquared(site.x() + .5, site.y() + 1, site.z() + .5) <= 36
+                ? site : null;
+        }
+
+        void approachProcessor(Arena site, Vector3dc from, double now) {
+            if (!metalTrip) return;
+            double distance = from.distance(site.x() + .5, site.y() + 1, site.z() + .5);
+            var previous = closestApproach.putIfAbsent(site, distance);
+            if (previous != null && previous - distance >= 8) {
+                closestApproach.put(site, distance);
+                progressAt = now;
+            }
+        }
+
+        void resumeFurnace(Task previous) {
+            if (previous.furnace == null || !previous.furnace.isValid()) return;
+            furnace = previous.furnace;
+            furnaceSite = previous.furnaceSite;
+            expectedOutput = previous.expectedOutput;
+            expectedQuantity = previous.expectedQuantity;
+            loadedFuel = previous.loadedFuel;
+        }
 
         void interrupt(double now) {
             if (recipe != null && finishes > 0) {
@@ -132,6 +216,7 @@ final class BotEquipment {
             workshop = null;
             finishes = 0;
             craftRemaining = -1;
+            workshopDeadline = 0;
         }
     }
 
@@ -167,12 +252,10 @@ final class BotEquipment {
             if (task.plan != null && !isMelee(output(task.plan.recipe()))) {
                 task.plan = null;
                 task.clearCraft();
-                task.furnace = null;
-                task.expectedOutput = null;
                 task.reconsiderAt = now;
             }
         }
-        if (task.furnace != null) {
+        if (!unarmed && task.furnace != null) {
             var target = visitProcessor(world, actor, inventory, position, task, detour, now);
             if (target != null || task.furnace != null) return target;
         }
@@ -181,38 +264,91 @@ final class BotEquipment {
             if (target != null || task.recipe != null) return target;
             equip(store, actor);
         }
+        // A nearby bench can suggest an expensive recipe before we have mined anything.
+        // Reassess that guess as the first batch comes in, before committing to a trip.
+        if (mining && !unarmed && now >= task.stockCheckAt
+            && (task.plan == null || output(task.plan.recipe()).startsWith("Armor_Wood_")
+                || (!task.metalTrip && usesMetal(task.plan.recipe())))) {
+            task.stockCheckAt = now + 2;
+            int stock = 0;
+            for (var process : processing.values()) {
+                if (tanning(process)) continue;
+                int units = smeltable(inventory, process) + inventory.countRemovableMaterial(process.getPrimaryOutput());
+                if (units >= 3) stock += units;
+            }
+            boolean changed = stock != task.lastMetalStock;
+            task.lastMetalStock = stock;
+            if (stock > 0 && (changed || now >= task.hintsAt)) {
+                if (now >= task.hintsAt) {
+                    task.hintsAt = now + 45;
+                    var gen = (IslandWorldGenerator) world.getChunkStore().getGenerator();
+                    task.hints = gen.workshopHints((int) world.getWorldConfig().getSeed(), position, 360);
+                }
+                task.plan = null;
+                task.reconsiderAt = now;
+            }
+        }
         if (task.plan != null && !needsItem(store, actor, inventory, output(task.plan.recipe()), mining, ranged)) {
             task.plan = null;
             task.reconsiderAt = now;
         }
         if (task.plan != null) {
-            int missing = shortage(inventory, CraftingManager.getInputMaterials(task.plan.recipe()));
+            int missing = remainingWork(inventory, CraftingManager.getInputMaterials(task.plan.recipe()), mining);
             if (task.plan.prerequisite() != null) missing += shortage(inventory, CraftingManager.getInputMaterials(task.plan.prerequisite()));
             if (missing < task.missingCount) {
                 task.progressAt = now;
                 task.missingCount = missing;
                 task.reconsiderAt = now + 20;
-            } else if (missing > 0 && now - task.progressAt >= 20) {
-                task.deferred = output(task.plan.recipe());
-                task.retryAt = now + 30;
+            } else if (missing > 0 && now >= task.expeditionUntil && now - task.progressAt >= (task.metalTrip ? 100 : task.surveyGoal == null ? 28 : 50)) {
+                deferPlan(actor, inventory, task, mining, now);
+                abandonSurvey(task, now);
                 task.plan = null;
                 task.reconsiderAt = now;
             }
         }
-        if (now >= task.reconsiderAt) {
+        if (task.plan == null && now >= task.reconsiderAt) {
             task.workshops = armed(store, actor) ? nearbyWorkshops(world, position, 40) : List.of();
             if (!unarmed) task.workshops = task.memory.workshops(position, task.workshops);
             if (now >= task.retryAt) task.deferred = null;
+            task.triedWorkshops.values().removeIf(until -> until <= now);
+            task.closestApproach.clear();
+            task.processorGoal = null;
+            task.busyFurnace = null;
             task.plan = choosePlan(world, store, actor, inventory, position, task, mining, ranged, detour, now);
             task.progressAt = now;
             task.missingCount = Integer.MAX_VALUE;
+            task.metalTrip = task.plan != null && !task.hints.isEmpty() && usesMetal(task.plan.recipe());
+            if (task.metalTrip) {
+                task.expeditionUntil = now;
+                clearSurvey(task);
+            }
             task.reconsiderAt = now + (task.plan == null ? 3 : 20);
             task.exploration = null;
             if (task.plan != null) BotCombatLog.gear(actor, "plan", output(task.plan.recipe()));
         }
 
         var plan = task.plan;
-        if (plan == null) return dropTarget(store, actor, inventory, position, 18, List.of(), false, mining, ranged, detour);
+        // A wooden upgrade must not keep a miner on the surface until every slot is full.
+        if (mining && !unarmed && (plan == null || output(plan.recipe()).startsWith("Armor_Wood_"))
+            && best(inventory, BotEquipment::isPickaxe) >= 0 && detour.allows(position, position, 10)) {
+            if (now >= task.expeditionAgain && world.getChunkStore().getGenerator() instanceof IslandWorldGenerator islands
+                && !islands.interiors().ores().isEmpty()) {
+                task.expeditionUntil = now + 55;
+                task.expeditionAgain = now + 80;
+                clearSurvey(task);
+                task.surveyAt = now;
+            }
+            if (now < task.expeditionUntil) {
+                var goal = survey(world, store, actor, position, task, inventory, now, detour);
+                if (goal != null) return goal;
+            }
+        }
+        if (plan == null) {
+            var drop = dropTarget(store, actor, inventory, position, 18, List.of(), false, mining, ranged, detour);
+            if (drop != null && drop != position) return drop;
+            if (unarmed || !mining || now < task.expeditionUntil) return drop;
+            return survey(world, store, actor, position, task, inventory, now, detour);
+        }
         // A tool is a subgoal. Keep the final recipe and bench across harvesting/combat.
         if (plan.prerequisite() != null && (!mining || best(inventory, BotEquipment::isPickaxe) >= 0)) {
             plan = new Plan(plan.recipe(), plan.bench());
@@ -222,6 +358,12 @@ final class BotEquipment {
         }
         var next = plan.prerequisite() == null ? plan.recipe() : plan.prerequisite();
         var inputs = CraftingManager.getInputMaterials(next);
+        if (!inventory.canRemoveMaterials(inputs) && mining && !unarmed && task.preparing
+            && now - task.progressAt >= 9 && !isPickaxe(output(next))
+            && inputs.stream().noneMatch(input -> input.getItemId() != null && processing.containsKey(input.getItemId()))) {
+            var expedition = survey(world, store, actor, position, task, inventory, now, detour);
+            if (expedition != null) return expedition;
+        }
         if (inventory.canRemoveMaterials(inputs)) {
             task.recipe = next;
             task.workshop = plan.prerequisite() == null ? plan.bench() : null;
@@ -232,18 +374,48 @@ final class BotEquipment {
 
         var missing = new ArrayList<MaterialQuantity>();
         CraftingRecipe smelt = null;
+        boolean seekLoot = false;
         for (var material : inputs) {
             if (inventory.canRemoveMaterial(material)) continue;
             missing.add(material);
             var process = material.getItemId() == null ? null : processing.get(material.getItemId());
             if (process != null && mining) {
                 var ores = CraftingManager.getInputMaterials(process);
-                boolean loaded = inventory.canRemoveMaterials(ores);
-                if (!loaded) missing.addAll(ores);
-                if (smelt == null && loaded) smelt = process;
+                int available = smeltable(inventory, process);
+                int needed = material.getQuantity() - inventory.countRemovableMaterial(material);
+                if (available * process.getPrimaryOutput().getQuantity() < needed) {
+                    missing.addAll(ores);
+                    seekLoot |= mayFindInPot(world, material) || mayFindInPot(world, ores.getFirst());
+                }
+                if (smelt == null && available > 0) smelt = process;
+            } else seekLoot |= mayFindInPot(world, material);
+        }
+        // Finish gathering a batch within reach before leaving the vein for a processor.
+        if (mining && smelt != null && missing.stream().anyMatch(m -> m.getItemId() != null
+                && (m.getItemId().startsWith("Ore_") || mayFindInPot(world, m)))) {
+            var nearby = dropTarget(store, actor, inventory, position, 8, missing, false, true, ranged, detour);
+            if (nearby != null) return nearby;
+            var local = gather(world, store, actor, position, inventory, best(inventory, BotEquipment::isPickaxe),
+                (short) -1, missing, false, detour, false, false);
+            if (local != null) {
+                task.working = local == position;
+                return local;
             }
         }
-        boolean fuel = smelt != null && enoughFuel(smelt, inventory, null, inputs, 1) == null;
+        int batch = 1;
+        if (smelt != null && !tanning(smelt)) {
+            int available = smeltable(inventory, smelt);
+            for (var m : inputs) {
+                if (output(smelt).equals(m.getItemId())) {
+                    int needed = m.getQuantity() - inventory.countRemovableMaterial(m);
+                    batch = Math.clamp(Math.min(needed, available), 1, 4);
+                    break;
+                }
+            }
+        }
+        boolean fuel = smelt != null && !tanning(smelt) && enoughFuel(smelt, inventory, null, inputs, batch) == null;
+        // Pack fuel locally before going to a maze that may have no trees.
+        if (task.metalTrip && seekLoot) smelt = null;
         short hatchet = mining ? best(inventory, id -> id.startsWith("Tool_Hatchet_")) : -1;
         if (mining && hatchet < 0 && (fuel || missing.stream().anyMatch(m -> "Wood_Trunk".equals(m.getResourceTypeId())))
             && hatchetRecipe != null) {
@@ -255,14 +427,62 @@ final class BotEquipment {
             }
             prerequisite.stream().filter(m -> !inventory.canRemoveMaterial(m)).forEach(missing::add);
         }
+        if (smelt == null || fuel) task.processorGoal = null;
         if (smelt != null && !fuel) {
-            for (var furnace : task.workshops) {
+            var furnaces = new LinkedHashSet<Arena>();
+            for (var site : task.workshops) if (matchesBench(world, site, smelt, true)) furnaces.add(site);
+            if (task.metalTrip) {
+                for (var hint : task.hints) {
+                    if (accepts(hint, smelt)) furnaces.add(hint.site());
+                }
+            }
+            var stops = new ArrayList<>(furnaces);
+            var previous = task.processorGoal;
+            if (task.metalTrip && stops.size() > 1) {
+                // Order the first leg by the current position and the next ingredient's workshop.
+                // Keep a viable destination even after another processor's retry delay expires.
+                var nextStop = nextWorkshop(task, inventory, inputs, smelt, now);
+                stops.sort(Comparator.comparingDouble(site -> processorCost(position, site, nextStop, previous)));
+            }
+            task.processorGoal = null;
+            for (var furnace : stops) {
+                if (task.triedWorkshops.getOrDefault(furnace, 0.) > now) continue;
+                var point = new Vector3d(furnace.x() + .5, furnace.y() + 1, furnace.z() + .5);
+                if (task.metalTrip && BotHookshot.blockAt(world, furnace.x(), furnace.y() + 1, furnace.z()) < 0) {
+                    if (detour.allows(position, point, smelt.getTimeSeconds() * batch)) {
+                        task.processorGoal = furnace;
+                        task.approachProcessor(furnace, position, now);
+                        return point;
+                    }
+                    continue;
+                }
                 if (!matchesBench(world, furnace, smelt, true)) continue;
                 var target = adjacent(world, furnace, position);
                 if (target == null || !detour.allows(position, target, smelt.getTimeSeconds() + plan.recipe().getTimeSeconds())) continue;
-                if (position.distanceSquared(target) > 5) return target;
+                task.approachProcessor(furnace, position, now);
+                if (!availableProcessor(world, furnace)) {
+                    if (task.metalTrip) {
+                        // One batch often finishes before a round trip to a different island.
+                        float progress = position.distanceSquared(point) <= 64 ? processorProgress(world, furnace) : Float.NaN;
+                        task.watchProcessor(furnace, now, progress);
+                        if (now < task.retryFurnaceUntil && detour.allows(position, target, task.retryFurnaceUntil - now
+                            + smelt.getTimeSeconds() * batch)) {
+                            task.processorGoal = furnace;
+                            return target;
+                        }
+                        task.triedWorkshops.put(furnace, now + 35);
+                        task.busyFurnace = null;
+                    }
+                    continue;
+                }
+                if (position.distanceSquared(target) > 5) {
+                    task.processorGoal = furnace;
+                    return target;
+                }
                 if (loadProcessor(world, inventory, furnace, smelt, task, inputs, detour, position, target)) {
-                    BotCombatLog.gear(actor, "fuel", task.loadedFuel.getItemId());
+                    task.busyFurnace = null;
+                    if (task.loadedFuel != null) BotCombatLog.gear(actor, "fuel", task.loadedFuel.getItemId());
+                    else BotCombatLog.gear(actor, "tan_start", output(smelt));
                     return target;
                 }
             }
@@ -280,6 +500,14 @@ final class BotEquipment {
                 if (approach != null && detour.allows(position, approach, 2) && BotCombat.canApproach(world, position, approach)) {
                     return approach;
                 }
+            }
+        }
+        if (task.metalTrip && (fuel || (smelt == null && !seekLoot))) {
+            var gen = (IslandWorldGenerator) world.getChunkStore().getGenerator();
+            for (var shaft : gen.botShafts((int) world.getWorldConfig().getSeed(), position)) {
+                if (Math.hypot(shaft.x() - position.x, shaft.z() - position.z) > 26 || !shaft.needsExit(position.y)) continue;
+                var exit = new Vector3d(shaft.x() - .5, shaft.outside(), shaft.z() + .5);
+                if (detour.allows(position, exit, 5)) return exit;
             }
         }
         var dropped = dropTarget(store, actor, inventory, position, 24, missing, fuel, mining, ranged, detour);
@@ -303,26 +531,24 @@ final class BotEquipment {
                 if (approach != null) return approach;
             }
         }
-        if (unarmed || basic) {
-            var spot = task.memory.supplies(position, now, s -> (s.kind() == BotMemory.Kind.CACHE
+        if (unarmed || basic || seekLoot) {
+            var loot = ((IslandWorldGenerator) world.getChunkStore().getGenerator()).loot();
+            var spot = task.memory.supplies(position, now, s -> ((s.kind() == BotMemory.Kind.CACHE
+                && (unarmed || basic || (loot != null && (s.block() == loot.pot() || s.block() == loot.gliderPot()))))
                 || (unarmed && s.kind() == BotMemory.Kind.WEAPON)) && position.distanceSquared(s.point()) > 5
-                && budget.allows(position, s.point(), 2));
+                && !task.memory.blocked(s.point(), now) && budget.allows(position, s.point(), 2));
             if (spot != null) return spot.point();
         }
-        boolean prospect = pickaxe >= 0 && missing.stream().anyMatch(m -> m.getItemId() != null && processing.containsKey(m.getItemId()));
-        if (prospect) {
-            var pick = inventory.getItemStack(pickaxe);
-            var ore = task.memory.supplies(position, now, s -> {
-                if (s.kind() != BotMemory.Kind.ORE || position.distanceSquared(s.point()) <= 5
-                    || !budget.allows(position, s.point(), 5)) return false;
-                var block = BlockType.getAssetMap().getAsset(s.block());
-                if (block == null || !canMine(pick, block)) return false;
-                var drop = block.getGathering().getBreaking();
-                return usefulDrop(drop.getItemId(), drop.getDropListId(), missing, false);
-            });
-            if (ore != null) return ore.point();
+        if (basic || (task.metalTrip && (fuel || missing.stream().anyMatch(m -> "Ingredient_Fibre".equals(m.getItemId()))))) {
+            var cache = starterSurvey(world, position, task, now, detour);
+            if (cache != null) return cache;
         }
-        if (prospect) return prospect(world, position, task, now, detour);
+        boolean prospect = pickaxe >= 0 && missing.stream().anyMatch(m -> m.getItemId() != null && processing.containsKey(m.getItemId()));
+        if (prospect || seekLoot) {
+            var expedition = prospect(world, actor, position, task, now, detour, seekLoot,
+                prospect ? inventory.getItemStack(pickaxe) : null, missing);
+            if (expedition != null) return expedition;
+        }
         if (detour.arena() == null) {
             if (task.exploration == null || now >= task.exploreUntil || position.distanceSquared(task.exploration) < 3) {
                 task.exploration = IslandSpawns.patrolPoint(world, position);
@@ -340,8 +566,43 @@ final class BotEquipment {
         return null;
     }
 
+    private static void deferPlan(Ref<EntityStore> actor, ItemContainer inventory, Task task, boolean mining, double now) {
+        task.deferred = output(task.plan.recipe());
+        task.retryAt = now + 40;
+        BotCombatLog.gear(actor, "defer", task.deferred);
+        for (var input : CraftingManager.getInputMaterials(task.plan.recipe())) {
+            String id = input.getItemId();
+            int deficit = input.getQuantity() - inventory.countRemovableMaterial(input);
+            if (deficit <= 0) continue;
+            var process = id == null || !mining ? null : processing.get(id);
+            if (processableUnits(inventory, process) >= deficit) continue;
+            BotCombatLog.gear(actor, "missing", id == null ? input.getResourceTypeId() : id);
+            if (mining) task.missedLoot(id, now);
+        }
+    }
+
+    private static int processableUnits(ItemContainer inventory, CraftingRecipe process) {
+        return process == null ? 0 : smeltable(inventory, process) * process.getPrimaryOutput().getQuantity();
+    }
+
+    private static int remainingWork(ItemContainer inventory, List<MaterialQuantity> inputs, boolean mining) {
+        int remaining = 0;
+        for (var input : inputs) {
+            int missing = Math.max(0, input.getQuantity() - inventory.countRemovableMaterial(input));
+            var process = !mining || input.getItemId() == null ? null : processing.get(input.getItemId());
+            remaining += missing * 2;
+            remaining -= Math.min(missing, processableUnits(inventory, process));
+        }
+        return remaining;
+    }
+
     private static int shortage(ItemContainer inventory, List<MaterialQuantity> inputs) {
         return inputs.stream().mapToInt(m -> Math.max(0, m.getQuantity() - inventory.countRemovableMaterial(m))).sum();
+    }
+
+    private static boolean accepts(IslandWorldGenerator.WorkshopHint hint, CraftingRecipe recipe) {
+        return recipe.getBenchRequirement() != null && Arrays.stream(recipe.getBenchRequirement())
+            .anyMatch(r -> r.id.equals(hint.bench()) && r.requiredTierLevel <= hint.tier());
     }
 
     private static Plan choosePlan(World world, Store<EntityStore> store, Ref<EntityStore> actor, ItemContainer inventory,
@@ -355,6 +616,8 @@ final class BotEquipment {
                 if (output(recipe).equals(essential) && fieldcraft(recipe)) return new Plan(recipe, null);
             }
         }
+        if (needsPickaxe && basicPick != null && !BASIC_PICKAXE.equals(task.deferred)
+            && detour.allows(position, position, 12)) return new Plan(basicPick, null);
         var oreAccess = new HashMap<CraftingRecipe, Double>();
         var supplies = visibleMaterials(store, position, inventory, detour);
         short pickaxe = mining ? best(inventory, BotEquipment::isPickaxe) : -1;
@@ -379,6 +642,7 @@ final class BotEquipment {
             boolean impossible = false;
             int onGround = 0;
             int barsNeeded = 0;
+            int unmined = 0;
             int stocked = 0;
             for (var material : missing) {
                 String id = material.getItemId();
@@ -390,16 +654,31 @@ final class BotEquipment {
                 }
                 if (deficit <= 0 || gatherable(material, mining)) continue;
                 var process = id == null || !mining ? null : processing.get(id);
-                double seconds = process == null ? Double.POSITIVE_INFINITY : oreAccess.computeIfAbsent(process, candidate ->
-                    workshops.stream().anyMatch(site -> matchesBench(world, site, candidate, true))
-                        ? oreSeconds(world, inventory, plannedPick, candidate, task.efficient) : Double.POSITIVE_INFINITY);
+                // A different recipe needing the same rare drop would restart the same fruitless trip.
+                if (task.waitingForLoot(id, deficit, now) && processableUnits(inventory, process) < deficit) {
+                    impossible = true;
+                    break;
+                }
+                double seconds = process == null ? Double.POSITIVE_INFINITY : oreAccess.computeIfAbsent(process, candidate -> {
+                    var ingredient = CraftingManager.getInputMaterials(candidate).getFirst();
+                    boolean hideInPot = tanning(candidate) && mayFindInPot(world, ingredient);
+                    if (workshops.stream().noneMatch(site -> matchesBench(world, site, candidate, true))
+                        && ((!hideInPot && smeltable(inventory, candidate) == 0) || task.hints.stream().noneMatch(h -> accepts(h, candidate)
+                            && !task.triedWorkshops.containsKey(h.site())))) return Double.POSITIVE_INFINITY;
+                    if (tanning(candidate)) {
+                        return hideInPot || inventory.countRemovableMaterial(ingredient) + supplies.getOrDefault(ingredient.getItemId(), 0) > 0
+                            ? candidate.getTimeSeconds() + 6 : Double.POSITIVE_INFINITY;
+                    }
+                    return oreSeconds(world, inventory, plannedPick, candidate, task.efficient);
+                });
                 if (Double.isFinite(seconds)) {
-                    barsNeeded += deficit;
+                    if (!tanning(process)) barsNeeded += deficit;
                     var ores = CraftingManager.getInputMaterials(process);
                     int available = smeltable(inventory, process);
+                    if (!tanning(process)) unmined += Math.max(0, deficit - available);
                     stocked += Math.min(deficit, available);
                     boolean ready = available > 0;
-                    boolean visible = task.memory.supplies(position, now, spot -> {
+                    boolean visible = !tanning(process) && task.memory.supplies(position, now, spot -> {
                         if (spot.kind() != BotMemory.Kind.ORE) return false;
                         var block = BlockType.getAssetMap().getAsset(spot.block());
                         if (block == null || !canMine(plannedPick, block)) return false;
@@ -407,14 +686,14 @@ final class BotEquipment {
                         return usefulDrop(drop.getItemId(), drop.getDropListId(), ores, false);
                     }) != null;
                     knownSource |= ready || visible;
-                    needsTool |= pickRecipe != null && available < deficit;
+                    needsTool |= !tanning(process) && pickRecipe != null && available < deficit;
                     if (task.efficient) {
                         int stored = Math.min(available, deficit);
                         miningSeconds += stored * process.getTimeSeconds() + (deficit - stored) * seconds;
                     } else {
                         miningSeconds += seconds * deficit;
                     }
-                } else {
+                } else if (!mayFindInPot(world, material)) {
                     impossible = true;
                     break;
                 }
@@ -427,9 +706,21 @@ final class BotEquipment {
             Arena bench = null;
             if (!fieldcraft(recipe)) {
                 for (var site : workshops) {
-                    if (!matchesBench(world, site, recipe, false) || adjacent(world, site, position) == null) continue;
+                    if (task.triedWorkshops.containsKey(site) || !matchesBench(world, site, recipe, false)
+                        || adjacent(world, site, position) == null) continue;
                     bench = site;
                     break;
+                }
+                if (bench == null && mining && !task.hints.isEmpty()
+                    && usesMetal(recipe)
+                    && inputs.stream().allMatch(m -> canSupplyTrip(world, inventory, m))) {
+                    for (var hint : task.hints) {
+                        if (!accepts(hint, recipe) || task.triedWorkshops.containsKey(hint.site())) continue;
+                        var a = hint.site();
+                        if (BotHookshot.blockAt(world, a.x(), a.y() + 1, a.z()) >= 0 && !matchesBench(world, a, recipe, false)) continue;
+                        bench = a;
+                        break;
+                    }
                 }
                 if (bench == null) continue;
             }
@@ -440,7 +731,8 @@ final class BotEquipment {
             double trip = bench == null ? 0 : position.distance(bench.x() + .5, bench.y() + 1, bench.z() + .5);
             double metalProgress = 0;
             for (var input : inputs) {
-                if (input.getItemId() == null || !processing.containsKey(input.getItemId())) continue;
+                if (input.getItemId() == null || !input.getItemId().startsWith("Ingredient_Bar_")
+                    || !processing.containsKey(input.getItemId())) continue;
                 int owned = inventory.countRemovableMaterial(input);
                 if (stocked > 0) owned += smeltable(inventory, processing.get(input.getItemId()));
                 double fraction = Math.min(1, (double) owned / input.getQuantity());
@@ -448,11 +740,13 @@ final class BotEquipment {
             }
             // Completing an investment in metal is often cheaper than replacing its wood or fibre afterwards.
             double score = priority + Math.min(15, item.getItemLevel()) * .25 + metalProgress * 15 - shortage * .8 - trip * .1;
+            score += batchValue(metalProgress, unmined);
             var via = bench == null ? position : new Vector3d(bench.x() + .5, bench.y() + 1, bench.z() + .5);
             if (!detour.allows(position, via, recipe.getTimeSeconds() + 1 + (shortage - stocked) * 1.5 + miningSeconds)) continue;
             if (BotRunes.core(output)) {
                 String preferred = canShoot(store, actor, ranged) ? BotRunes.ENRAGE : BotRunes.POISON;
-                if (preferred.equals(output)) score += 3;
+                if (preferred.equals(output)) score += 5;
+                if (shortage == 0) score += 35;
             }
             if (shortage == 0) score += 14;
             else if (onGround == shortage) score += 11;
@@ -476,7 +770,8 @@ final class BotEquipment {
                     score += (1 - metalProgress) * 29;
                 }
             }
-            if (needsPickaxe && BASIC_PICKAXE.equals(output)) score += 18;
+            if (!task.hints.isEmpty() && metalProgress == 1 && (isMelee(output) || item.getArmor() != null)) score += 45;
+            if (needsPickaxe && BASIC_PICKAXE.equals(output)) score += 25;
             // Reserve the intermediate metal for a tool if it opens a known route to better gear.
             if (isPickaxe(output) && tool != null && (shortage == 0 || knownSource || onGround == shortage)
                 && unlocksUpgrade(world, store, actor, inventory, position, task, now, tool, recipe, detour, miningSeconds)) {
@@ -497,9 +792,57 @@ final class BotEquipment {
         return bestPlan;
     }
 
+    static double processorCost(Vector3dc position, Arena site, Arena next, Arena previous) {
+        if (site.equals(previous)) return -1;
+        double cost = position.distance(site.x() + .5, site.y() + 1, site.z() + .5);
+        if (next != null) {
+            double onward = Math.hypot(next.x() - site.x(), next.z() - site.z());
+            cost += .35 * Math.hypot(onward, next.y() - site.y());
+        }
+        return cost;
+    }
+
+    private static Arena nextWorkshop(Task task, ItemContainer inventory, List<MaterialQuantity> inputs,
+                                      CraftingRecipe current, double now) {
+        for (var input : inputs) {
+            if (input.getItemId() == null || inventory.canRemoveMaterial(input)) continue;
+            var process = processing.get(input.getItemId());
+            if (process == null || process == current || smeltable(inventory, process) == 0) continue;
+            for (var hint : task.hints) {
+                if (accepts(hint, process) && task.triedWorkshops.getOrDefault(hint.site(), 0.) <= now) return hint.site();
+            }
+        }
+        return task.plan.bench();
+    }
+
+    private static boolean usesMetal(CraftingRecipe recipe) {
+        return CraftingManager.getInputMaterials(recipe).stream()
+            .anyMatch(m -> m.getItemId() != null && m.getItemId().startsWith("Ingredient_Bar_"));
+    }
+
+    private static boolean canSupplyTrip(World world, ItemContainer inventory, MaterialQuantity material) {
+        if (inventory.canRemoveMaterial(material) || gatherable(material, true) || mayFindInPot(world, material)) return true;
+        var process = material.getItemId() == null ? null : processing.get(material.getItemId());
+        if (process == null) return false;
+        if (tanning(process) && mayFindInPot(world, CraftingManager.getInputMaterials(process).getFirst())) return true;
+        return inventory.countRemovableMaterial(material) + smeltable(inventory, process) * process.getPrimaryOutput().getQuantity()
+            >= material.getQuantity();
+    }
+
     // Prefer a tool we can finish soon over one that ties up the furnace and scarce supplies.
     static double toolPriority(double preparationSeconds) {
         return 65 - Math.min(25, preparationSeconds * .2);
+    }
+
+    static double batchValue(double metalProgress, int unmined) {
+        if (unmined > 0) return -Math.min(36, unmined * 7);
+        return metalProgress > 0 ? 12 : 0;
+    }
+
+    private static boolean knownWorkshop(World world, Task task, CraftingRecipe recipe, boolean processor) {
+        return task.workshops.stream().anyMatch(site -> !task.triedWorkshops.containsKey(site)
+            && matchesBench(world, site, recipe, processor))
+            || task.hints.stream().anyMatch(h -> !task.triedWorkshops.containsKey(h.site()) && accepts(h, recipe));
     }
 
     private static boolean unlocksUpgrade(World world, Store<EntityStore> store, Ref<EntityStore> actor,
@@ -508,8 +851,9 @@ final class BotEquipment {
         var next = new ItemStack(output(pickRecipe));
         var cost = CraftingManager.getInputMaterials(pickRecipe);
         var seen = new HashSet<Integer>();
-        return task.memory.supplies(position, now, spot -> {
-            if (spot.kind() != BotMemory.Kind.ORE || !seen.add(spot.block())) return false;
+        // A deposit within reach also counts when deciding whether to make a better tool.
+        return task.memory.vein(position, now, 0, spot -> {
+            if (!seen.add(spot.block())) return false;
             var block = BlockType.getAssetMap().getAsset(spot.block());
             if (block == null || canMine(current, block) || !canMine(next, block)) return false;
             var drop = block.getGathering().getBreaking();
@@ -517,7 +861,7 @@ final class BotEquipment {
                 var smelt = entry.getValue();
                 var ores = CraftingManager.getInputMaterials(smelt);
                 if (!usefulDrop(drop.getItemId(), drop.getDropListId(), ores, false)
-                    || task.workshops.stream().noneMatch(site -> matchesBench(world, site, smelt, true))) continue;
+                    || !knownWorkshop(world, task, smelt, true)) continue;
                 // Count one upgrade per slot, not every alternative recipe for that slot.
                 // A stockpile can cover each item separately but still fall short of the set.
                 var demand = new HashMap<Integer, Integer>();
@@ -530,7 +874,7 @@ final class BotEquipment {
                     var metal = inputs.stream().filter(m -> entry.getKey().equals(m.getItemId())).findFirst().orElse(null);
                     if (metal == null || !needsItem(store, actor, inventory, id, true, false)
                         || !canReserve(inputs, metal, cost, inventory)) continue;
-                    if (!fieldcraft(upgrade) && task.workshops.stream().noneMatch(site -> matchesBench(world, site, upgrade, false))) continue;
+                    if (!fieldcraft(upgrade) && !knownWorkshop(world, task, upgrade, false)) continue;
                     var armor = Item.getAssetMap().getAsset(id).getArmor();
                     demand.merge(armor == null ? -1 : armor.getArmorSlot().ordinal(), metal.getQuantity(), Math::min);
                     bars = inventory.countRemovableMaterial(metal);
@@ -568,6 +912,10 @@ final class BotEquipment {
     static double upgradeValue(int current, int candidate, double miningSeconds) {
         return Math.min(24, Math.max(0, candidate - Math.max(0, current)) * 1.2)
             - Math.min(16, miningSeconds * .2);
+    }
+
+    private static boolean tanning(CraftingRecipe process) {
+        return output(process).startsWith("Ingredient_Leather_");
     }
 
     private static int smeltable(ItemContainer inventory, CraftingRecipe process) {
@@ -629,9 +977,13 @@ final class BotEquipment {
     }
 
     private static boolean fieldcraft(CraftingRecipe recipe) {
-        var requirements = recipe.getBenchRequirement();
-        return requirements == null || requirements.length == 0 || Arrays.stream(requirements)
-            .anyMatch(r -> CraftingRecipe.FIELDCRAFT_REQUIREMENT.equals(r.id) && r.requiredTierLevel <= 1
+        return allowsFieldcraft(recipe.getBenchRequirement());
+    }
+
+    static boolean allowsFieldcraft(BenchRequirement[] requirements) {
+        return requirements != null && Arrays.stream(requirements)
+            .anyMatch(r -> r.type == BenchType.Crafting && CraftingRecipe.FIELDCRAFT_REQUIREMENT.equals(r.id)
+                && r.requiredTierLevel <= 1
                 && (r.requiredAugmentTags == null || r.requiredAugmentTags.length == 0));
     }
 
@@ -684,8 +1036,14 @@ final class BotEquipment {
                     && needsItem(store, actor, inventory, stack.getItemId(), mining, ranged) ? 8 : 0;
             var point = transform.getPosition();
             double distance = point.distanceSquared(position);
+            if (value == 0 && mining && distance <= 8 * 8 && PotionLoot.isAdvancedMaterial(stack.getItemId())
+                && inventory.countItemStacks(itemStack -> stack.getItemId().equals(itemStack.getItemId())) < 8) value = 5;
+            if (value == 0 && mining && distance <= 4 && "Ingredient_Hide_Light".equals(stack.getItemId())
+                && needsLightHide(inventory)) value = 5;
             if (value == 0 && (!materials.isEmpty() || distance > 4)) continue;
-            if (Math.abs(point.y - position.y) > 3 || !detour.allows(position, point, 0)) continue;
+            // An item two blocks down in a drilled hole has no reachable pickup position on this floor.
+            if (Math.abs(point.y - position.y) > 3 || (mining && stack.getItemId().startsWith("Ore_")
+                && point.y < position.y - 1.8 && distance > 4) || !detour.allows(position, point, 0)) continue;
             double score = (value + 1) / (1 + Math.sqrt(distance));
             if (score > best && BotHookshot.clear(store.getExternalData().getWorld(),
                     new Vector3d(position).add(0, 1.4, 0), point, .35)) {
@@ -781,6 +1139,15 @@ final class BotEquipment {
             .anyMatch(drop -> useful(Item.getAssetMap().getAsset(drop.getItemId()), materials, fuel));
     }
 
+    // "Woods" is also the harvest type of ladders, signs and bridge planks.
+    private static boolean isTrunk(BlockType block) {
+        var gathering = block == null ? null : block.getGathering();
+        if (gathering == null || gathering.getBreaking() == null
+            || !"Woods".equals(gathering.getBreaking().getGatherType())) return false;
+        var resources = block.getItem() == null ? null : block.getItem().getResourceTypes();
+        return resources != null && Arrays.stream(resources).anyMatch(r -> "Wood_Trunk".equals(r.id));
+    }
+
     private static Vector3dc gather(World world, Store<EntityStore> store, Ref<EntityStore> actor, Vector3d position,
                                     ItemContainer inventory, short pickaxe, short hatchet, List<MaterialQuantity> materials,
                                     boolean fuel, Detour detour, boolean preferCache, boolean reachOnly) {
@@ -804,9 +1171,10 @@ final class BotEquipment {
                     var block = BlockType.getAssetMap().getAsset(index);
                     if (block == null) continue;
                     boolean ore = pick != null && generator.interiors().ores().stream().anyMatch(vein -> vein.block() == index);
-                    boolean loose = SUPPLIES.contains(block.getId());
+                    boolean loose = SUPPLIES.contains(block.getId())
+                        && (!fuel || axe == null || "PvP_Starter_Cache".equals(block.getId()));
                     var breaking = block.getGathering() == null ? null : block.getGathering().getBreaking();
-                    boolean wood = axe != null && breaking != null && "Woods".equals(breaking.getGatherType()) && canMine(axe, block);
+                    boolean wood = axe != null && isTrunk(block) && canMine(axe, block);
                     if (!ore && !loose && !wood) continue;
                     boolean useful = checked.computeIfAbsent(index, ignored -> {
                         var gathering = block.getGathering();
@@ -816,9 +1184,13 @@ final class BotEquipment {
                         return (breaking != null && usefulDrop(breaking.getItemId(), breaking.getDropListId(), materials, fuel))
                             || (soft != null && usefulDrop(soft.getItemId(), soft.getDropListId(), materials, fuel))
                             || (harvest != null && usefulDrop(harvest.getItemId(), harvest.getDropListId(), materials, fuel))
-                            || useful(block.getItem(), materials, fuel);
+                            || useful(block.getItem(), materials, fuel)
+                            || (mazePot(block) && (materials.stream().anyMatch(m -> mayFindInPot(world, m))
+                                || (materials.isEmpty() && !fuel && wantsMazeLoot(world, store, actor, inventory))));
                     });
                     if (!useful || (ore && !canMine(pick, block)) || generator.isProtected(seed, x, y, z)) continue;
+                    // Do not open a shaft under the miner into the next floor or the void.
+                    if (ore && y < by && x == bx && z == bz && BotHookshot.blockAt(world, x, y - 1, z) <= 0) continue;
                     var center = new Vector3d(x + .5, y + .5, z + .5);
                     if (!BotHookshot.clear(world, eye, center, .7)) continue;
                     if (position.distanceSquared(center) > 5) {
@@ -846,8 +1218,11 @@ final class BotEquipment {
                         }
                     } else {
                         // Use the native harvest path so caches and shrubs roll their configured drops.
-                        BlockHarvestUtils.performBlockDamage(actor, null, hit, null, null, null,
-                            false, 1.0f, 0, false, section, store, chunkStore);
+                        if (BlockHarvestUtils.performBlockDamage(actor, null, hit, null, null, null,
+                            false, 1.0f, 0, false, section, store, chunkStore)
+                            && mazePot(block) && BotHookshot.blockAt(world, x, y, z) == 0) {
+                            BotCombatLog.gear(actor, "pot", block.getId());
+                        }
                     }
                     return position;
                 }
@@ -888,25 +1263,24 @@ final class BotEquipment {
         }
         var generator = (IslandWorldGenerator) world.getChunkStore().getGenerator();
         int cache = BlockType.getAssetMap().getIndex("PvP_Starter_Cache");
+        int mazeCache = BlockType.getAssetMap().getIndex("PvP_Maze_Loot");
+        int gliderCache = BlockType.getAssetMap().getIndex("PvP_Maze_Glider_Loot");
         int seed = (int) world.getWorldConfig().getSeed();
         int bx = (int) Math.floor(position.x), by = (int) Math.floor(position.y), bz = (int) Math.floor(position.z);
-        int radius = unarmed ? 16 : 8;
+        boolean lookout = memory.lookout;
+        memory.lookout = false;
+        int radius = unarmed ? 16 : lookout ? 12 : 8;
         for (int x = bx - radius; x <= bx + radius; x++) for (int z = bz - radius; z <= bz + radius; z++) {
-            for (int y = by - 1; y <= by + 1; y++) {
+            for (int y = by - (lookout ? 6 : 1); y <= by + 1; y++) {
                 int block = BotHookshot.blockAt(world, x, y, z);
                 if (block <= 0) continue;
                 BotMemory.Kind kind = BotMemory.Kind.CACHE;
-                if (block != cache) {
+                if (block != cache && block != mazeCache && block != gliderCache) {
                     if (!mining || unarmed) continue;
                     if (generator.interiors().ores().stream().anyMatch(v -> v.block() == block)) kind = BotMemory.Kind.ORE;
                     else {
                         if (y != by) continue;
-                        var type = BlockType.getAssetMap().getAsset(block);
-                        var gathering = type == null ? null : type.getGathering();
-                        if (gathering == null || gathering.getBreaking() == null
-                            || !"Woods".equals(gathering.getBreaking().getGatherType())) continue;
-                        var resources = type.getItem() == null ? null : type.getItem().getResourceTypes();
-                        if (resources == null || Arrays.stream(resources).noneMatch(r -> "Wood_Trunk".equals(r.id))) continue;
+                        if (!isTrunk(BlockType.getAssetMap().getAsset(block))) continue;
                         kind = BotMemory.Kind.WOOD;
                     }
                 }
@@ -953,29 +1327,206 @@ final class BotEquipment {
         return best;
     }
 
-    private static Vector3dc prospect(World world, Vector3d position, Task task, double now, Detour detour) {
-        if (task.exploration != null && now < task.exploreUntil && position.distanceSquared(task.exploration) > 3) {
-            return detour.allows(position, task.exploration, 5) ? task.exploration : null;
+    private static boolean mazePot(BlockType block) {
+        return "PvP_Maze_Loot".equals(block.getId()) || "PvP_Maze_Glider_Loot".equals(block.getId());
+    }
+
+    private static boolean mayFindInPot(World world, MaterialQuantity material) {
+        var generator = (IslandWorldGenerator) world.getChunkStore().getGenerator();
+        return generator.loot() != null && generator.potions().maySupply(material.getItemId());
+    }
+
+    private static boolean needsLightHide(ItemContainer inventory) {
+        return inventory.countItemStacks(s -> "Ingredient_Hide_Light".equals(s.getItemId())
+            || "Ingredient_Leather_Light".equals(s.getItemId())) < 6;
+    }
+
+    private static boolean wantsMazeLoot(World world, Store<EntityStore> store, Ref<EntityStore> actor, ItemContainer inventory) {
+        var generator = (IslandWorldGenerator) world.getChunkStore().getGenerator();
+        if (generator.loot() == null) return false;
+        var loot = generator.potions();
+        boolean needsRunes = (loot.maySupplyCombatRune()
+            || (loot.maySupply(BotRunes.SHARD) && inventory.countItemStacks(s -> BotRunes.SHARD.equals(s.getItemId())) < 2))
+            && (!BotRunes.owns(store, actor, inventory, BotRunes.ENRAGE) || !BotRunes.owns(store, actor, inventory, BotRunes.POISON));
+        return needsRunes || inventory.countItemStacks(s -> "Ingredient_Fabric_Scrap_Linen".equals(s.getItemId())) < 6
+            || needsLightHide(inventory)
+            // Linen can fill the general reserve before a single piece of medium leather drops.
+            || (loot.maySupply(PotionLoot.MEDIUM_LEATHER)
+                && inventory.countItemStacks(s -> PotionLoot.MEDIUM_LEATHER.equals(s.getItemId())) < 3)
+            || (loot.maySupplyOtherAdvancedMaterials()
+                && inventory.countItemStacks(s -> PotionLoot.isAdvancedMaterial(s.getItemId())) < 20);
+    }
+
+    static void abandonSurvey(Task task, double now) {
+        if (task.surveyGoal != null) task.memory.survey(task.surveyGoal, now, false);
+        if (task.surveyWorkshop != null) {
+            task.triedWorkshops.put(task.surveyWorkshop, now + 90);
         }
-        if (task.exploration != null) task.previousExploration = task.exploration;
-        task.exploration = null;
-        if (now < task.exploreUntil) {
-            var local = IslandSpawns.patrolPoint(world, position);
-            return local != null && detour.allows(position, local, 5) ? local : null;
+        clearSurvey(task);
+    }
+
+    private static void clearSurvey(Task task) {
+        task.surveyWorkshop = null;
+        task.surveyGoal = null;
+        task.vein = null;
+    }
+
+    private static void finishSurvey(Task task, Vector3dc position, double now) {
+        if (position.distanceSquared(task.surveyGoal) <= 5) task.memory.survey(position, now, true);
+        else if (now >= task.surveyUntil) task.memory.survey(task.surveyGoal, now, false);
+        clearSurvey(task);
+    }
+
+    private static Vector3dc starterSurvey(World world, Vector3d position, Task task, double now, Detour detour) {
+        if (task.surveyGoal != null && now < task.surveyUntil && position.distanceSquared(task.surveyGoal) > 5
+            && detour.allows(position, task.surveyGoal, 3)) return task.surveyGoal;
+        if (task.surveyGoal != null) finishSurvey(task, position, now);
+        if (now < task.surveyAt) return null;
+        task.surveyAt = now + 5;
+        var generator = (IslandWorldGenerator) world.getChunkStore().getGenerator();
+        int seed = (int) world.getWorldConfig().getSeed();
+        for (var site : generator.starterSites(seed, position)) {
+            var point = new Vector3d(site.x() + .5, site.y(), site.z() + .5);
+            if (position.distanceSquared(point) <= 5 || task.memory.explored(point, now) || task.memory.blocked(point, now)
+                || !detour.allows(position, point, 3)) continue;
+            int block = BotHookshot.blockAt(world, site.x(), site.y(), site.z());
+            if (block >= 0 && block != generator.starter().cache()) continue;
+            var approach = block < 0 ? point : approachBlock(world, position, site.x(), site.y(), site.z());
+            if (approach == null) continue;
+            task.surveyGoal = approach;
+            task.surveyUntil = now + Math.clamp(position.distance(approach) / 2 + 10, 15, 40);
+            return approach;
+        }
+        return null;
+    }
+
+    private static Vector3dc prospect(World world, Ref<EntityStore> actor, Vector3d position, Task task, double now,
+                                     Detour detour, boolean seekLoot, ItemStack pick, List<MaterialQuantity> materials) {
+        if (task.vein != null && position.distanceSquared(task.vein.point()) < 64) {
+            var p = task.vein.point();
+            var site = BotHookshot.site(p);
+            int block = BotHookshot.blockAt(world, site.x(), site.y(), site.z());
+            if (block >= 0 && block != task.vein.block()) {
+                task.memory.forget(s -> s.kind() == BotMemory.Kind.ORE && s.point().equals(p));
+                clearSurvey(task);
+            }
+        }
+        if (task.surveyGoal != null) {
+            if (now < task.surveyUntil && position.distanceSquared(task.surveyGoal) > 5
+                && detour.allows(position, task.surveyGoal, 10)) return task.surveyGoal;
+            finishSurvey(task, position, now);
+        }
+        if (now < task.surveyAt) return null;
+        task.surveyAt = now + 1;
+        if (pick != null && !seekLoot) {
+            var vein = task.memory.vein(position, now, s -> {
+                if (!detour.allows(position, s.point(), 5)) return false;
+                var block = BlockType.getAssetMap().getAsset(s.block());
+                if (block == null || !canMine(pick, block)) return false;
+                var drop = block.getGathering().getBreaking();
+                return usefulDrop(drop.getItemId(), drop.getDropListId(), materials, false);
+            });
+            if (vein != null) {
+                task.vein = vein;
+                task.surveyGoal = vein.point();
+                task.surveyUntil = now + Math.clamp(position.distance(vein.point()) / 2 + 8, 10, 60);
+                BotCombatLog.gear(actor, "revisit", BlockType.getAssetMap().getAsset(vein.block()).getId());
+                return task.surveyGoal;
+            }
         }
         var generator = (IslandWorldGenerator) world.getChunkStore().getGenerator();
-        var sites = generator.prospectingSites((int) world.getWorldConfig().getSeed(), position);
+        // We exhausted local options here. Passing through a corridor alone is not a search.
+        task.memory.survey(position, now, true);
+        var sites = generator.prospectingSites((int) world.getWorldConfig().getSeed(), position, seekLoot,
+            seekLoot && task.metalTrip);
         for (var site : sites) {
             var point = new Vector3d(site.x() + .5, site.y(), site.z() + .5);
-            if (position.distanceSquared(point) < 4 || !IslandSpawns.safe(world, site)
-                || (task.previousExploration != null && task.previousExploration.distanceSquared(point) < 9)
-                || !detour.allows(position, point, 5)) continue;
-            if (Math.abs(position.y - point.y) >= 2 && !reachableSlope(world, position, site)) continue;
-            task.exploration = point;
-            break;
+            if (position.distanceSquared(point) < 5 || task.memory.explored(point, now) || task.memory.blocked(point, now)
+                || task.memory.risk(point, now) > 5 || !detour.allows(position, point, 10)) continue;
+            int block = BotHookshot.blockAt(world, site.x(), site.y(), site.z());
+            if (block >= 0 && !IslandSpawns.safe(world, site)) continue;
+            if (position.distanceSquared(point) <= 400 && Math.abs(position.y - point.y) >= 2 && block >= 0
+                && generator.botShafts((int) world.getWorldConfig().getSeed(), position).isEmpty()
+                && !reachableSlope(world, position, site)) continue;
+            task.surveyAt = now;
+            task.surveyGoal = point;
+            task.surveyUntil = now + Math.clamp(position.distance(point) / 2 + 12, 18, 55);
+            return point;
         }
-        task.exploreUntil = now + 10;
-        return task.exploration;
+        return null;
+    }
+
+    private static Vector3dc survey(World world, Store<EntityStore> store, Ref<EntityStore> actor, Vector3d position,
+                                    Task task, ItemContainer inventory, double now, Detour detour) {
+        short pick = best(inventory, BotEquipment::isPickaxe);
+        if (pick < 0) return null;
+        var minerals = new ArrayList<MaterialQuantity>();
+        boolean stockToProcess = false;
+        for (var entry : processing.entrySet()) {
+            var output = entry.getValue().getPrimaryOutput();
+            var ore = CraftingManager.getInputMaterials(entry.getValue()).getFirst();
+            int bars = inventory.countRemovableMaterial(output);
+            int raw = smeltable(inventory, entry.getValue());
+            // Larger armor recipes can cost more than eight bars. Keep a bounded reserve
+            // of each metal, while respecting the smaller stock of hides.
+            if (bars + raw < (tanning(entry.getValue()) ? 8 : 16)) minerals.add(ore);
+            if (!tanning(entry.getValue()) && (raw >= 4 || bars >= 4) && task.hints.isEmpty()) stockToProcess = true;
+        }
+        if (!minerals.isEmpty()) {
+            var dropped = dropTarget(store, actor, inventory, position, 8, minerals, false, true, false, detour);
+            if (dropped != null) return dropped;
+            var ore = gather(world, store, actor, position, inventory, pick, (short) -1, minerals, false, detour, false, false);
+            if (ore != null) {
+                task.working = ore == position;
+                return ore;
+            }
+        }
+        boolean seekLoot = wantsMazeLoot(world, store, actor, inventory);
+        if (seekLoot) {
+            var pot = gather(world, store, actor, position, inventory, (short) -1, (short) -1, List.of(), false, detour, false, false);
+            if (pot != null) return pot;
+        }
+        boolean shards = inventory.countItemStacks(stack -> BotRunes.SHARD.equals(stack.getItemId())) >= 2;
+        if (stockToProcess || shards) {
+            var workshop = surveyWorkshop(world, position, task, now, detour, shards, stockToProcess);
+            if (workshop != null) return workshop;
+        }
+        return prospect(world, actor, position, task, now, detour,
+            seekLoot && rank(InventoryComponent.getItemInHand(store, actor)) >= 10, inventory.getItemStack(pick), minerals);
+    }
+
+    private static Vector3dc surveyWorkshop(World world, Vector3dc position, Task task, double now, Detour detour,
+                                           boolean shards, boolean ore) {
+        if (task.surveyWorkshop != null) {
+            var shop = task.surveyWorkshop;
+            var point = new Vector3d(shop.x() + .5, shop.y() + 1, shop.z() + .5);
+            if (now < task.surveyWorkshopUntil && position.distanceSquared(point) > 36 && detour.allows(position, point, 12)) return point;
+            abandonSurvey(task, now);
+            task.reconsiderAt = now;
+        }
+        if (now >= task.workshopSurveyAt) {
+            task.workshopSurveyAt = now + 12;
+            task.triedWorkshops.values().removeIf(until -> until <= now);
+            task.distantWorkshops = nearbyWorkshops(world, position, 120);
+        }
+        var generator = (IslandWorldGenerator) world.getChunkStore().getGenerator();
+        int seed = (int) world.getWorldConfig().getSeed();
+        for (var shop : task.distantWorkshops) {
+            if (task.triedWorkshops.containsKey(shop) || (task.workshops.contains(shop) && benchRef(world, shop) != null)) continue;
+            int id = generator.workshopBlock(seed, shop);
+            var type = id < 0 ? null : BlockType.getAssetMap().getAsset(id);
+            if (type == null) continue;
+            String block = type.getId();
+            boolean useful = (shards && block.equals("GoblinLab_Tinkering_Bench"))
+                || (ore && (block.equals("Bench_Furnace") || block.equals("Bench_Weapon")
+                || block.equals("Bench_Armour") || block.equals("Bench_WorkBench") || block.equals("Bench_Tannery")));
+            var point = new Vector3d(shop.x() + .5, shop.y() + 1, shop.z() + .5);
+            if (!useful || position.distanceSquared(point) <= 36 || !detour.allows(position, point, 12)) continue;
+            task.surveyWorkshop = shop;
+            task.surveyWorkshopUntil = now + Math.clamp(position.distance(point) / 2 + 10, 20, 65);
+            return point;
+        }
+        return null;
     }
 
     private record Step(IslandWorldGenerator.Site site, int steps, double cost) {}
@@ -1017,10 +1568,10 @@ final class BotEquipment {
             && spec.getQuality() >= breaking.getQuality()).mapToDouble(spec -> spec.getPower()).max().orElse(0);
     }
 
-    private static List<Arena> nearbyWorkshops(World world, Vector3d position, int range) {
+    private static List<Arena> nearbyWorkshops(World world, Vector3dc position, int range) {
         var generator = (IslandWorldGenerator) world.getChunkStore().getGenerator();
         int seed = (int) world.getWorldConfig().getSeed();
-        int px = (int) Math.floor(position.x), pz = (int) Math.floor(position.z);
+        int px = (int) Math.floor(position.x()), pz = (int) Math.floor(position.z());
         var result = new ArrayList<Arena>();
         for (int x = (px - range) >> ChunkUtil.BITS; x <= (px + range) >> ChunkUtil.BITS; x++)
             for (int z = (pz - range) >> ChunkUtil.BITS; z <= (pz + range) >> ChunkUtil.BITS; z++) {
@@ -1078,10 +1629,31 @@ final class BotEquipment {
     private static Vector3dc craft(World world, Ref<EntityStore> actor, ItemContainer inventory, Vector3d position,
                                     Task task, double now, Detour detour) {
         var recipe = task.recipe;
-        var approach = task.workshop == null ? position : adjacent(world, task.workshop, position);
+        if (task.workshop != null) {
+            if (task.workshopDeadline == 0) {
+                double trip = position.distance(task.workshop.x(), task.workshop.y() + 1, task.workshop.z());
+                task.workshopDeadline = now + Math.clamp(30 + trip / 2, 45, 155);
+            } else if (now >= task.workshopDeadline && task.finishes == 0) {
+                task.triedWorkshops.put(task.workshop, now + 90);
+                task.clearCraft();
+                task.plan = null;
+                task.reconsiderAt = now;
+                BotCombatLog.gear(actor, "detour", "workshop");
+                return null;
+            }
+        }
+        // The edge of a workshop can be loaded while its bench is in the next chunk.
+        var site = task.workshop;
+        if (site != null && BotHookshot.blockAt(world, site.x(), site.y() + 1, site.z()) < 0) {
+            task.interrupt(now);
+            var point = new Vector3d(site.x() + .5, site.y() + 1, site.z() + .5);
+            return detour.allows(position, point, recipe.getTimeSeconds() + 1) ? point : null;
+        }
+        var approach = site == null ? position : adjacent(world, site, position);
         if (approach == null) {
             task.clearCraft();
-            task.reconsiderAt = now;
+            task.plan = null;
+            task.reconsiderAt = now + 3;
             return null;
         }
         if (!detour.allows(position, approach, recipe.getTimeSeconds() + 1)) {
@@ -1095,6 +1667,8 @@ final class BotEquipment {
             }
             if (!matchesBench(world, task.workshop, recipe, false)) {
                 task.clearCraft();
+                task.plan = null;
+                task.reconsiderAt = now + 3;
                 return null;
             }
         }
@@ -1144,6 +1718,24 @@ final class BotEquipment {
         return best;
     }
 
+    private static float processorProgress(World world, Arena site) {
+        var at = benchRef(world, site);
+        if (at == null || !at.isValid()) return Float.NaN;
+        var processor = at.getStore().getComponent(at, ProcessingBenchBlock.getComponentType());
+        return processor != null && processor.isActive() ? processor.getInputProgress() : Float.NaN;
+    }
+
+    private static boolean availableProcessor(World world, Arena site) {
+        var at = benchRef(world, site);
+        if (at == null || !at.isValid()) return false;
+        var chunks = at.getStore();
+        var bench = chunks.getComponent(at, BenchBlock.getComponentType());
+        var processor = chunks.getComponent(at, ProcessingBenchBlock.getComponentType());
+        return bench != null && processor != null && bench.getWindows().isEmpty()
+            && (!processor.isActive() || processor.getProcessingBench().getFuel() == null)
+            && processor.getItemContainer() != null && processor.getItemContainer().isEmpty();
+    }
+
     private static boolean loadProcessor(World world, ItemContainer inventory, Arena site, CraftingRecipe recipe, Task task,
                                          List<MaterialQuantity> reserved, Detour detour, Vector3dc from, Vector3dc approach) {
         var at = benchRef(world, site);
@@ -1152,36 +1744,43 @@ final class BotEquipment {
         var bench = chunks.getComponent(at, BenchBlock.getComponentType());
         var processor = chunks.getComponent(at, ProcessingBenchBlock.getComponentType());
         var state = chunks.getComponent(at, BlockModule.BlockStateInfo.getComponentType());
-        if (bench == null || processor == null || state == null || processor.isActive() || !bench.getWindows().isEmpty()
+        if (bench == null || processor == null || state == null || !bench.getWindows().isEmpty()
             || processor.getItemContainer() == null || !processor.getItemContainer().isEmpty()) return false;
+        boolean noFuel = processor.getProcessingBench().getFuel() == null;
+        if (processor.isActive() && !noFuel) return false;
         var input = CraftingManager.getInputMaterials(recipe).getFirst();
         var product = recipe.getPrimaryOutput();
         int missing = reserved.stream().filter(m -> product.getItemId().equals(m.getItemId()))
             .mapToInt(m -> m.getQuantity() - inventory.countRemovableMaterial(m)).max().orElse(1);
-        int runs = task.efficient ? Math.clamp((missing + product.getQuantity() - 1) / product.getQuantity(), 1, 4) : 1;
+        int runs = Math.clamp((missing + product.getQuantity() - 1) / product.getQuantity(), 1, 4);
         ItemStack ore;
         ItemStack fuel;
         while (true) {
             ore = new ItemStack(input.getItemId(), input.getQuantity() * runs);
-            fuel = enoughFuel(recipe, inventory, processor.getFuelContainer(), reserved, runs);
-            if (fuel != null && inventory.canRemoveItemStack(ore) && processor.getInputContainer().canAddItemStack(ore)
+            fuel = noFuel ? null : enoughFuel(recipe, inventory, processor.getFuelContainer(), reserved, runs);
+            if ((fuel != null || noFuel) && inventory.canRemoveItemStack(ore) && processor.getInputContainer().canAddItemStack(ore)
                 && (runs == 1 || detour.allows(from, approach, runs * recipe.getTimeSeconds()))) break;
             if (--runs == 0) return false;
         }
+        if (processor.isActive()) processor.setActive(false, bench, state);
         inventory.removeItemStack(ore);
-        inventory.removeItemStack(fuel);
         processor.getInputContainer().addItemStack(ore);
-        processor.getFuelContainer().addItemStack(fuel);
+        if (fuel != null) {
+            inventory.removeItemStack(fuel);
+            processor.getFuelContainer().addItemStack(fuel);
+        }
         if (!processor.setActive(true, bench, state)) {
             processor.getInputContainer().removeItemStack(ore);
-            processor.getFuelContainer().removeItemStack(fuel);
             inventory.addItemStack(ore);
-            inventory.addItemStack(fuel);
+            if (fuel != null) {
+                processor.getFuelContainer().removeItemStack(fuel);
+                inventory.addItemStack(fuel);
+            }
             return false;
         }
         state.markNeedsSaving(chunks);
         task.furnace = at;
-        task.workshop = site;
+        task.furnaceSite = site;
         task.expectedOutput = product.getItemId();
         task.expectedQuantity = product.getQuantity() * runs;
         task.loadedFuel = fuel;
@@ -1209,8 +1808,9 @@ final class BotEquipment {
         if (at != null && at.isValid() && at.getStore() == world.getChunkStore().getStore()) {
             var processor = at.getStore().getComponent(at, ProcessingBenchBlock.getComponentType());
             var bench = at.getStore().getComponent(at, BenchBlock.getComponentType());
-            var approach = adjacent(world, task.workshop, position);
-            if (processor != null && bench != null && approach != null && bench.getWindows().isEmpty()) {
+            var approach = adjacent(world, task.furnaceSite, position);
+            if (processor != null && bench != null && approach != null) {
+                if (!bench.getWindows().isEmpty()) return null;
                 if (!detour.allows(position, approach, processor.isActive() ? 6 : 1)) return null;
                 if (position.distanceSquared(approach) > 5) return approach;
                 var outputs = processor.getOutputContainer();
@@ -1224,7 +1824,7 @@ final class BotEquipment {
                         // yield charcoal, which would prevent the next load of this same project.
                         // Residual heat can leave one or more of our fuel items unused.
                         var fuel = processor.getFuelContainer();
-                        for (short index = 0; index < fuel.getCapacity(); index++) {
+                        for (short index = 0; fuel != null && index < fuel.getCapacity(); index++) {
                             var rest = fuel.getItemStack(index);
                             if (!ItemStack.isEmpty(rest) && task.loadedFuel != null && rest.isStackableWith(task.loadedFuel)
                                 && rest.getQuantity() <= task.loadedFuel.getQuantity() && inventory.canAddItemStack(rest)) {
@@ -1238,9 +1838,14 @@ final class BotEquipment {
                                 && inventory.canAddItemStack(residue)) outputs.moveItemStackFromSlot(extra, inventory);
                         }
                         task.progressAt = now;
-                        BotCombatLog.gear(actor, "smelt", task.expectedOutput);
+                        task.deferred = null;
+                        if (task.loadedFuel == null && processor.getInputContainer().isEmpty()) {
+                            var block = at.getStore().getComponent(at, BlockModule.BlockStateInfo.getComponentType());
+                            processor.setActive(false, bench, block);
+                        }
+                        BotCombatLog.gear(actor, task.loadedFuel == null ? "tan" : "smelt", task.expectedOutput);
                         task.furnace = null;
-                        task.workshop = null;
+                        task.furnaceSite = null;
                         return null;
                     }
                 }
@@ -1248,7 +1853,7 @@ final class BotEquipment {
             }
         }
         task.furnace = null;
-        task.workshop = null;
+        task.furnaceSite = null;
         return null;
     }
 

@@ -3,6 +3,7 @@ package dev.pvparena.world;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Set;
+import java.util.function.Consumer;
 import java.util.random.RandomGenerator;
 import java.util.concurrent.ThreadLocalRandom;
 
@@ -74,7 +75,8 @@ public final class PotionLoot {
         "Rune_PoisonImbue", "Rune_WindStrike", "Rune_Aoe_Up", "Rune_Duration_Up", "Rune_Fork",
         "Rune_Quickening", "Rune_Rend", "Rune_Ricochet", "Rune_Thrift", "Rune_Wither");
 
-    private static final List<String> ADVANCED_MATERIALS = List.of("Ingredient_Leather_Heavy", "Ingredient_Leather_Medium",
+    static final String MEDIUM_LEATHER = "Ingredient_Leather_Medium";
+    private static final List<String> ADVANCED_MATERIALS = List.of("Ingredient_Leather_Heavy", MEDIUM_LEATHER,
         "Ingredient_Fabric_Scrap_Linen", "Ingredient_Fabric_Scrap_Shadoweave", "Ingredient_Fabric_Scrap_Cindercloth",
         "Ingredient_Sac_Venom");
     private static final Potion[] POTIONS = Potion.values();
@@ -89,6 +91,7 @@ public final class PotionLoot {
     private double runeShardChance;
     private int runeShardCount = 2;
     private double advancedMaterialChance;
+    private Double mediumLeatherChance;
     private double buildingMaterialChance;
     private final int[] weights = new int[POTIONS.length];
 
@@ -115,6 +118,8 @@ public final class PotionLoot {
                 (loot, value) -> loot.runeShardCount = value, loot -> loot.runeShardCount).add()
             .append(new KeyedCodec<>("AdvancedMaterialChance", Codec.DOUBLE),
                 (loot, value) -> loot.advancedMaterialChance = value, loot -> loot.advancedMaterialChance).add()
+            .append(new KeyedCodec<>("MediumLeatherChance", Codec.DOUBLE),
+                (loot, value) -> loot.mediumLeatherChance = value, loot -> loot.mediumLeatherChance).add()
             .append(new KeyedCodec<>("BuildingMaterialChance", Codec.DOUBLE),
                 (loot, value) -> loot.buildingMaterialChance = value, loot -> loot.buildingMaterialChance).add();
         for (Potion potion : POTIONS) {
@@ -130,6 +135,7 @@ public final class PotionLoot {
             && starterTorchChance >= 0 && starterTorchChance <= 1) || torchCount < 1 || torchCount > 20) return false;
         if (!(hookshotChance >= 0 && hookshotChance <= 1 && runeChance >= 0 && runeChance <= 1
             && runeShardChance >= 0 && runeShardChance <= 1
+            && (mediumLeatherChance == null || mediumLeatherChance >= 0 && mediumLeatherChance <= 1)
             && advancedMaterialChance >= 0 && advancedMaterialChance <= 1
             && buildingMaterialChance >= 0 && buildingMaterialChance <= 1) || runeShardCount < 1 || runeShardCount > 20) return false;
         for (int weight : weights) if (weight < 0) return false;
@@ -142,6 +148,24 @@ public final class PotionLoot {
             ? new ItemStack("Furniture_Crude_Torch", torchCount) : null;
     }
 
+    public static double legacyLeatherChance(double advancedChance) {
+        return advancedChance / ADVANCED_MATERIALS.size();
+    }
+
+    boolean maySupply(String item) {
+        if (MEDIUM_LEATHER.equals(item) && mediumLeatherChance != null) return mediumLeatherChance > 0;
+        // Both base drops are present even when the additional loot roll is disabled.
+        return "Ingredient_Hide_Light".equals(item) || "Ingredient_Fabric_Scrap_Linen".equals(item)
+            || (item != null && advancedMaterialChance > 0 && ADVANCED_MATERIALS.contains(item))
+            || (runeShardChance > 0 && BotRunes.SHARD.equals(item));
+    }
+
+    boolean maySupplyCombatRune() { return runeChance > 0; }
+
+    boolean maySupplyOtherAdvancedMaterials() { return advancedMaterialChance > 0; }
+
+    static boolean isAdvancedMaterial(String item) { return ADVANCED_MATERIALS.contains(item); }
+
     List<ItemStack> drawMazeUpgrades(RandomGenerator random) {
         var loot = new ArrayList<ItemStack>(4);
         if (hookshotChance > 0 && random.nextDouble() < hookshotChance) loot.add(new ItemStack("Tool_Hookshot", 1));
@@ -151,13 +175,22 @@ public final class PotionLoot {
         if (runeShardChance > 0 && random.nextDouble() < runeShardChance) {
             loot.add(new ItemStack("Ingredient_Rune_Shard", runeShardCount));
         }
-        if (advancedMaterialChance > 0 && random.nextDouble() < advancedMaterialChance) {
-            loot.add(new ItemStack(ADVANCED_MATERIALS.get(random.nextInt(ADVANCED_MATERIALS.size())), 3));
-        }
+        drawMaterials(random, id -> loot.add(new ItemStack(id, 3)));
         if (buildingMaterialChance > 0 && random.nextDouble() < buildingMaterialChance) {
             loot.add(new ItemStack("Rock_Stone_Cobble", 4));
         }
         return loot;
+    }
+
+    void drawMaterials(RandomGenerator random, Consumer<String> drop) {
+        if (advancedMaterialChance > 0 && random.nextDouble() < advancedMaterialChance) {
+            String material = ADVANCED_MATERIALS.get(random.nextInt(ADVANCED_MATERIALS.size()));
+            // Replace only the leather outcome. Redistributing it would inflate every other drop.
+            if (mediumLeatherChance == null || !MEDIUM_LEATHER.equals(material)) drop.accept(material);
+        }
+        if (mediumLeatherChance != null && random.nextDouble() < mediumLeatherChance) {
+            drop.accept(MEDIUM_LEATHER);
+        }
     }
 
     String draw(RandomGenerator random) {

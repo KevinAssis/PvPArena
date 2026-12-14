@@ -117,6 +117,15 @@ record SkyMaze(int x, int y, int z, int cellSize, int cells, int floors, int doo
         }
     }
 
+    void addShafts(List<IslandWorldGenerator.Shaft> result) {
+        result.add(new IslandWorldGenerator.Shaft(x, z, roof(), y + 1, roof() - FLOOR_HEIGHT + 1, y + 1));
+        int corner = (cells / 2) * cellSize;
+        if (ladderAt(corner, -corner)) {
+            result.add(new IslandWorldGenerator.Shaft(x + corner, z - corner, roof(), y + 1, roof() - FLOOR_HEIGHT + 1, y + 1));
+            result.add(new IslandWorldGenerator.Shaft(x - corner, z + corner, roof(), y + 1, roof() - FLOOR_HEIGHT + 1, y + 1));
+        }
+    }
+
     void addSpawns(List<Site> result, IslandKey island, int minX, int minZ, int maxX, int maxZ) {
         int step = Math.max(2, half() / 8);
         for (int floor = 0; floor < floors; floor++) {

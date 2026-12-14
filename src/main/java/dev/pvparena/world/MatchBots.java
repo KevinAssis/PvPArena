@@ -29,6 +29,7 @@ import com.hypixel.hytale.component.SystemGroup;
 import com.hypixel.hytale.component.query.Query;
 import com.hypixel.hytale.component.system.RefSystem;
 import com.hypixel.hytale.component.system.tick.TickingSystem;
+import com.hypixel.hytale.math.util.ChunkUtil;
 import com.hypixel.hytale.math.vector.Rotation3f;
 import com.hypixel.hytale.protocol.InteractionType;
 import com.hypixel.hytale.server.core.asset.type.entityeffect.config.EntityEffect;
@@ -51,7 +52,11 @@ import com.hypixel.hytale.server.core.modules.entitystats.modifier.StaticModifie
 import com.hypixel.hytale.server.core.modules.entitystats.modifier.StaticModifier.CalculationType;
 import com.hypixel.hytale.server.core.universe.PlayerRef;
 import com.hypixel.hytale.server.core.universe.world.World;
+import com.hypixel.hytale.server.core.universe.world.chunk.WorldChunk;
+import com.hypixel.hytale.server.core.universe.world.chunk.section.ChunkSection;
+import com.hypixel.hytale.server.core.universe.world.storage.ChunkStore;
 import com.hypixel.hytale.server.core.universe.world.storage.EntityStore;
+import com.hypixel.hytale.server.core.universe.world.storage.GetChunkFlags;
 import com.hypixel.hytale.server.npc.NPCPlugin;
 import com.hypixel.hytale.server.npc.components.NPCComponent;
 import com.hypixel.hytale.server.npc.role.support.MarkedEntitySupport;
@@ -99,9 +104,23 @@ public final class MatchBots implements Resource<EntityStore> {
         private transient Vector3d fallback;
         private transient double roamUntil;
         private transient Vector3d movementOrigin;
+        private final transient BotSearch.Progress progress = new BotSearch.Progress();
         private transient double movementSince;
-        private transient Vector3d recoveryGoal;
+        private transient BotSearch.Detour recovery;
+        private transient int recoveryStep;
+        private transient Vector3d lastStall;
+        private transient double retryUntil;
         private transient double recoveryUntil;
+        private transient Vector3d lastWaypoint;
+        private final transient HashMap<IslandScatter.Link, Double> closedLinks = new HashMap<>();
+        private transient IslandScatter.Link crossing;
+        private transient Vector3d navigationGoal;
+        private transient BotLadder.Route ladderRoute;
+        private transient double ladderSearchAt;
+        private transient BotLadder.Route recentLadder;
+        private transient double ladderAgain;
+        private transient double terrainAt;
+        private transient BotLadder.Traversal ladder;
         private transient Ref<EntityStore> target;
         private transient Ref<EntityStore> attacker;
         private transient BotRunes runes = new BotRunes();
@@ -126,6 +145,12 @@ public final class MatchBots implements Resource<EntityStore> {
         private transient BotHookshot.Aim hookAim;
         private transient double hookAt;
         private transient double travelUntil;
+        private transient double stationAt;
+        private transient Vector3dc reportedSurvey;
+        private transient IslandTransit.BotTrip station;
+        private final transient BotWorkshopRoutes workshopRoutes = new BotWorkshopRoutes();
+        private transient double waterAgain;
+        private transient boolean waterFlight;
         private transient Vector3d glide;
         private transient double buildAt;
         private final transient BotOpponent.History opponents = new BotOpponent.History();
@@ -161,7 +186,9 @@ public final class MatchBots implements Resource<EntityStore> {
     private UUID match;
     private double time;
     private double spawnAt;
+    private double objectiveTerrainAt;
     private int decisionCursor;
+    private int routeLoadsRemaining;
     private boolean spawnPending;
 
     public static MatchBots get(Store<EntityStore> store) {
@@ -272,7 +299,7 @@ public final class MatchBots implements Resource<EntityStore> {
             }
             bot.thinkAt = now;
             bot.equipment.interrupt(now);
-            bot.recoveryGoal = null;
+            bot.recovery = null;
         }
     }
 
@@ -326,6 +353,7 @@ public final class MatchBots implements Resource<EntityStore> {
             if (candidate != null) prepareSpawn(world, store, candidate, config);
         }
         int remaining = DECISIONS_PER_TICK;
+        routeLoadsRemaining = 6;
         for (int inspected = 0; inspected < bots.size() && remaining > 0; inspected++) {
             if (decisionCursor >= bots.size()) decisionCursor = 0;
             var bot = bots.get(decisionCursor++);
@@ -336,6 +364,21 @@ public final class MatchBots implements Resource<EntityStore> {
                 continue;
             }
             bot.runes.verifyCast(store, bot.ref, time);
+            if (bot.ladder != null) {
+                var transform = store.getComponent(bot.ref, TransformComponent.getComponentType());
+                if (transform != null && bot.ladder.advance(world, store, bot.ref, transform, time)) {
+                    var marked = MarkedEntitySupport.get(bot.ref, store);
+                    if (marked != null) marked.getStoredPosition(0).set(transform.getPosition());
+                    continue;
+                }
+                var npc = store.getComponent(bot.ref, NPCComponent.getComponentType());
+                if (npc != null) npc.getRole().setActiveMotionController(bot.ref, npc, "Walk", store);
+                bot.recentLadder = bot.ladder.route;
+                bot.ladderAgain = time + (bot.ladder.arrived ? 5 : 12);
+                if (bot.ladder.arrived) BotCombatLog.gear(bot.ref, "ladder_arrive", bot.ladder.route.ascending() ? "up" : "down");
+                bot.ladder = null;
+                bot.movementOrigin = null;
+            }
             if (time < bot.thinkAt) continue;
             int difficulty = Math.clamp(config.extras().botDifficulty(), 1, 10);
             int baseDifficulty = Math.min(difficulty, 5);
@@ -405,8 +448,19 @@ public final class MatchBots implements Resource<EntityStore> {
         bot.fallback = null;
         bot.roamUntil = time;
         bot.movementOrigin = null;
-        bot.recoveryGoal = null;
+        bot.recovery = null;
         bot.recoveryUntil = time;
+        bot.lastStall = null;
+        bot.lastWaypoint = null;
+        bot.closedLinks.clear();
+        bot.crossing = null;
+        bot.navigationGoal = null;
+        bot.ladderRoute = null;
+        bot.ladderSearchAt = time;
+        bot.recentLadder = null;
+        bot.ladderAgain = time;
+        bot.ladder = null;
+        bot.terrainAt = time;
         bot.target = null;
         bot.attacker = null;
         bot.reactUntil = 0;
@@ -422,6 +476,12 @@ public final class MatchBots implements Resource<EntityStore> {
         bot.lastSeen = null;
         bot.hookAt = time;
         bot.travelUntil = time;
+        bot.stationAt = Math.max(time, bot.stationAt);
+        bot.workshopRoutes.interrupt();
+        bot.station = null;
+        bot.reportedSurvey = null;
+        bot.waterAgain = time;
+        bot.waterFlight = false;
         bot.hookAim = null;
         bot.glide = null;
         bot.buildAt = time;
@@ -429,8 +489,10 @@ public final class MatchBots implements Resource<EntityStore> {
             && BotEquipment.inventory(store, bot.ref).countItemStacks(s -> "Glider_Scrap".equals(s.getItemId())) == 0) {
             BotEquipment.inventory(store, bot.ref).addItemStack(new ItemStack("Glider_Scrap"));
         }
+        var previousEquipment = bot.equipment;
         bot.equipment = new BotEquipment.Task();
         bot.equipment.memory = bot.memory;
+        bot.equipment.resumeFurnace(previousEquipment);
         bot.memory.scanAt = time;
         bot.rearmUntil = time + 12;
         applyPermanentModifiers(store, bot.ref, config);
@@ -472,6 +534,25 @@ public final class MatchBots implements Resource<EntityStore> {
         marked.setMarkedEntity(DAGGER_GUARD, null);
         marked.setMarkedEntity(SWORD_GUARD, null);
         var position = transform.getPosition();
+        keepBotAreaActive(world.getChunkStore(), position);
+        if (!IslandMobility.available(store, actor) || IslandTransit.travelling(store, actor)) return;
+        if (bot.workshopRoutes.observe(position, time)) BotCombatLog.gear(actor, "route_learned", "workshop");
+        if (time >= bot.waterAgain && config.extras().botGlider()
+            && world.getChunkStore().getGenerator() instanceof IslandWorldGenerator islands
+            && IslandFall.deepInBottomWater(world.getChunkStore(), islands.water(), position)
+            && BotEquipment.best(BotEquipment.inventory(store, actor), "Glider_Scrap"::equals) >= 0) {
+            bot.waterAgain = time + 25;
+            bot.waterFlight = true;
+            bot.glide = null;
+            bot.station = null;
+            bot.travelUntil = time + .4;
+            var top = new Vector3d(position.x, com.hypixel.hytale.math.util.ChunkUtil.HEIGHT_MINUS_1, position.z);
+            activateTerrain(world, top);
+            store.putComponent(actor, com.hypixel.hytale.server.core.modules.entity.teleport.Teleport.getComponentType(),
+                com.hypixel.hytale.server.core.modules.entity.teleport.Teleport.createExact(top, transform.getRotation()));
+            BotCombatLog.gear(actor, "water_return", "Glider_Scrap");
+            return;
+        }
         if (position.y < 0) {
             DamageSystems.executeDamage(actor, store, new Damage(Damage.NULL_SOURCE, DamageCause.OUT_OF_WORLD, 10_000));
             return;
@@ -482,12 +563,18 @@ public final class MatchBots implements Resource<EntityStore> {
             var npc = store.getComponent(actor, NPCComponent.getComponentType());
             npc.getRole().setActiveMotionController(actor, npc, "Walk", store);
             bot.glide = null;
+            bot.waterFlight = false;
             bot.travelUntil = time;
         }
         if (time < bot.travelUntil) return;
 
         var arena = ArenaRace.get(store);
         Vector3dc goal = arena.guideTarget(bot.id);
+        if (goal != null && time >= objectiveTerrainAt) {
+            objectiveTerrainAt = time + 4;
+            activateTerrain(world, goal);
+            if (arena.carryingArtifact(bot.id) || arena.seekingArtifact(bot.id)) activateTerrain(world, arena.center());
+        }
         board.refresh(store, config, time);
         var standing = board.get(bot.id);
         var plan = BotStrategy.plan(arena, bot.id, position, goal, config, standing);
@@ -505,6 +592,11 @@ public final class MatchBots implements Resource<EntityStore> {
         boolean rearming = needsWeapon && !canShoot && (time < bot.rearmUntil || finishingPickup)
             && plan.allowsRearm(arena.seekingArtifact(bot.id), standing.winsWith(config.extras().objectivePoints()));
         boolean committed = plan.stayOnCourse() && !rearming;
+        // Give every roster member uninterrupted time to prepare unless an objective or a nearby threat intervenes.
+        double phase = (time + (bot.number - 1) % 8 * 7) % 85;
+        bot.equipment.preparing = config.extras().botMining() && !committed
+            && (needsWeapon || phase < 26 || bot.equipment.furnace != null || bot.equipment.surveyGoal != null
+                || bot.equipment.surveyWorkshop != null || time < bot.equipment.expeditionUntil || bot.equipment.metalTrip);
         if (committed) bot.equipment.interrupt(time);
         var encounter = breakout(store, bot, config, transform);
         if (encounter == null) encounter = reaction(store, bot, config, transform, difficulty);
@@ -601,7 +693,7 @@ public final class MatchBots implements Resource<EntityStore> {
             bot.retreatProgress.reset();
             bot.breakoutTarget = counter;
             bot.breakoutUntil = time + 4.5;
-            bot.recoveryGoal = null;
+            bot.recovery = null;
             target = counter;
             defending = true;
         }
@@ -609,13 +701,12 @@ public final class MatchBots implements Resource<EntityStore> {
         var detour = new BotEquipment.Detour(priority > .2 ? goal : null, budget);
         Vector3dc gearGoal = null;
         if (target != null && !defending && !committed && priority < 2.75
-            && (bot.equipment.finishes > time || (difficulty >= 6 && bot.equipment.plan != null)) && !Competitor.belongs(target, store)
-            && (bot.equipment.plan != null || !BotEquipment.armed(store, actor))) {
+            && (bot.equipment.finishes > time || bot.equipment.preparing) && !Competitor.belongs(target, store)) {
             var opponent = store.getComponent(target, TransformComponent.getComponentType());
             var npc = store.getComponent(target, NPCComponent.getComponentType());
             boolean immediateDanger = position.distanceSquared(opponent.getPosition()) <= 12 * 12
                 && (Competitor.belongs(target, store) || (npc != null && IslandHunters.ROLE.equals(npc.getRoleName())));
-            if (!immediateDanger && (difficulty < 6 || position.distanceSquared(opponent.getPosition()) > 16)) {
+            if (!immediateDanger && position.distanceSquared(opponent.getPosition()) > 16) {
                 gearGoal = BotEquipment.lookForSupplies(world, store, actor, position, bot.equipment, time,
                     config.extras().botMining(), config.extras().botRanged(), detour);
                 if (gearGoal != null) target = null;
@@ -708,7 +799,11 @@ public final class MatchBots implements Resource<EntityStore> {
                     guard = true;
                 }
             }
-            if (!guard && (!needsWeapon || bowRange) && Competitor.belongs(target, store)) {
+            var enemyNpc = store.getComponent(target, NPCComponent.getComponentType());
+            boolean dangerous = Competitor.belongs(target, store)
+                || (enemyNpc != null && IslandHunters.ROLE.equals(enemyNpc.getRoleName()));
+            if (!guard && (!needsWeapon || bowRange) && dangerous) {
+                if (!bowRange && distance <= 5 * 5) BotEquipment.equip(store, actor);
                 double cast = bot.runes.cast(store, actor, time, distance, bowRange);
                 if (cast > 0) {
                     bot.hitAt = Math.max(bot.hitAt, time + cast);
@@ -770,7 +865,7 @@ public final class MatchBots implements Resource<EntityStore> {
             bot.lastSeen = null;
         } else if (gearGoal != null) {
             goal = gearGoal;
-        } else if (!needsWeapon && bot.lastSeen != null && priority < 1.45 && time - bot.lastSeenAt < 3
+        } else if (!needsWeapon && !bot.equipment.preparing && bot.lastSeen != null && priority < 1.45 && time - bot.lastSeenAt < 3
             && position.distanceSquared(bot.lastSeen) > 4) {
             goal = bot.lastSeen;
         } else {
@@ -780,11 +875,94 @@ public final class MatchBots implements Resource<EntityStore> {
             else if (needsWeapon && rearming && !arena.seekingArtifact(bot.id)) goal = null;
         }
         marked.setMarkedEntity(MarkedEntitySupport.DEFAULT_TARGET_SLOT, null);
-        if (difficulty >= 6 && !committed && target == null && bot.equipment.working) {
-            bot.thinkAt = Math.min(bot.thinkAt, time + BotEquipment.WORK_INTERVAL);
+        if (!committed && target == null && bot.equipment.working) {
+            double workInterval = difficulty >= 6 ? BotEquipment.WORK_INTERVAL : .28;
+            bot.thinkAt = Math.min(bot.thinkAt, time + workInterval);
         }
         if (goal == null) goal = roam(world, bot, position);
-        var destination = movementGoal(world, bot, position, goal);
+        if (goal == bot.equipment.surveyGoal && goal != bot.reportedSurvey) {
+            bot.reportedSurvey = goal;
+            BotCombatLog.gear(actor, "prospect", goal.y() < position.y - 2 ? "below" : "landmark");
+        }
+        var generator = (IslandWorldGenerator) world.getChunkStore().getGenerator();
+        if (bot.station != null && (target != null || bot.station.goal().distanceSquared(goal) > 16
+            || !Objects.equals(bot.station.arena(), arena.activeArena()))) bot.station = null;
+        if (target == null && bot.station == null && time >= bot.stationAt && !bot.waterFlight) {
+            bot.stationAt = time + 3;
+            bot.station = IslandTransit.planBotTrip(actor, store, world, generator, position, goal, arena.guideTarget(bot.id) != null
+                && goal.distanceSquared(arena.guideTarget(bot.id)) < 4, committed ? null : bot.equipment.workshopGoal(goal),
+                bot.workshopRoutes, time);
+        }
+        if (bot.station != null) {
+            var crystal = bot.station.source();
+            if (BotHookshot.blockAt(world, crystal.x(), crystal.y() - 1, crystal.z()) >= 0
+                && !IslandMobility.present(world, crystal, generator.mobility().pad())) bot.station = null;
+        }
+        if (bot.station != null) {
+            var crystal = bot.station.source();
+            if (IslandTransit.beginBotTrip(actor, store, world, generator, bot.station, position)) {
+                var settings = generator.mobility().travel();
+                if (bot.station.workshop() != null) {
+                    if (bot.workshopRoutes.landingBonus(crystal, bot.station.destinations().getFirst(), bot.station.workshop(), time) > 0) {
+                        BotCombatLog.gear(actor, "route_reuse", "workshop");
+                    }
+                    bot.workshopRoutes.depart(bot.station, time, settings.waitSeconds());
+                }
+                bot.station = null;
+                bot.stationAt = time + settings.waitSeconds() + Math.max(0, settings.cooldown() - 24);
+                marked.getStoredPosition(0).set(position);
+                return;
+            }
+            goal = new Vector3d(crystal.x() + .5, crystal.y(), crystal.z() + .5);
+        }
+        if (bot.waterFlight && time >= bot.terrainAt) {
+            bot.terrainAt = time + .8;
+            var landing = BotActions.skyGlideTarget(world, generator, position, goal);
+            if (landing != null && startGlide(store, bot, position, landing)) {
+                marked.getStoredPosition(0).set(landing);
+                return;
+            }
+            if (IslandSpawns.safe(world, BotHookshot.site(position))) bot.waterFlight = false;
+        }
+        if (target == null && goal.distanceSquared(position) > 5 && (time >= bot.ladderSearchAt
+            || bot.navigationGoal == null || bot.navigationGoal.distanceSquared(goal) > 25)) {
+            if (Math.abs(goal.y() - position.y) > 2 && position.distanceSquared(goal) < 24 * 24 && routeLoadsRemaining > 0) {
+                activateTerrain(world, goal);
+                for (var shaft : generator.botShafts((int) world.getWorldConfig().getSeed(), position)) {
+                    if (Math.hypot(position.x - shaft.x(), position.z - shaft.z()) <= 27) {
+                        activateTerrain(world, new Vector3d(shaft.x(), shaft.bottom(), shaft.z()));
+                    }
+                }
+            }
+            bot.ladderSearchAt = time + 1.2;
+            bot.ladderRoute = BotLadder.find(world, generator, position, goal);
+        }
+        var climb = target == null ? bot.ladderRoute : null;
+        if (climb != null && (!climb.intact(world) || (time < bot.ladderAgain && bot.recentLadder != null
+            && climb.ascending() != bot.recentLadder.ascending() && climb.x() == bot.recentLadder.x() && climb.z() == bot.recentLadder.z()))) {
+            bot.ladderRoute = null;
+            climb = null;
+        }
+        var climbingNpc = climb == null ? null : store.getComponent(actor, NPCComponent.getComponentType());
+        if (climbingNpc != null && position.distanceSquared(climb.entry()) < .95
+            && climbingNpc.getRole().setActiveMotionController(actor, climbingNpc, "Fly", store)) {
+            bot.ladder = new BotLadder.Traversal(climb);
+            bot.ladderRoute = null;
+            marked.getStoredPosition(0).set(position);
+            bot.ladder.advance(world, store, actor, transform, time);
+            marked.getStoredPosition(0).set(transform.getPosition());
+            BotCombatLog.gear(actor, "ladder", climb.ascending() ? "up" : "down");
+            return;
+        }
+        var destination = movementGoal(world, bot, position, climb == null ? goal : climb.entry());
+        if (climb == null && bot.recentLadder != null && time < bot.ladderAgain) {
+            destination = BotLadder.avoidShaft(world, bot.recentLadder, position, destination);
+        }
+        bot.navigationGoal = new Vector3d(goal);
+        if (target == null && routeLoadsRemaining > 0 && time >= bot.terrainAt && position.distanceSquared(destination) > 16) {
+            bot.terrainAt = time + 1.5;
+            activateRoute(world, position, destination);
+        }
         if (config.extras().botHookshot() && time >= bot.hookAt && position.distanceSquared(destination) >= 49) {
             bot.hookAt = time + 3;
             bot.hookAim = BotHookshot.fire(world, store, actor, position, destination);
@@ -795,21 +973,25 @@ public final class MatchBots implements Resource<EntityStore> {
             }
         }
         if (config.extras().botGlider() && destination.y() < position.y - 4 && time >= bot.travelUntil) {
-            var inventory = InventoryComponent.getCombined(store, actor, InventoryComponent.HOTBAR_STORAGE_BACKPACK);
-            short slot = BotEquipment.best(inventory, "Glider_Scrap"::equals);
-            var landing = slot < 0 ? null : BotActions.glideTarget(world, position, destination);
-            var npc = store.getComponent(actor, NPCComponent.getComponentType());
-            if (landing != null && npc.getRole().setActiveMotionController(actor, npc, "Fly", store)) {
-                var glider = inventory.getItemStack(slot);
-                inventory.replaceItemStackInSlot(slot, glider, glider.withDurability(Math.max(0, glider.getDurability() - 1)));
-                bot.glide = landing;
-                bot.travelUntil = time + 3 + position.distance(landing) / 2;
-                destination = landing;
-            }
+            var landing = BotActions.glideTarget(world, position, destination);
+            if (landing != null && startGlide(store, bot, position, landing)) destination = landing;
         }
         if (config.extras().botBuilding() && bot.glide == null && time >= bot.buildAt
             && BotActions.bridgeStep(world, store, actor, position, destination)) bot.buildAt = time + 3;
         marked.getStoredPosition(0).set(destination);
+    }
+
+    private boolean startGlide(Store<EntityStore> store, Bot bot, Vector3dc position, Vector3d landing) {
+        var inventory = InventoryComponent.getCombined(store, bot.ref, InventoryComponent.HOTBAR_STORAGE_BACKPACK);
+        short slot = BotEquipment.best(inventory, "Glider_Scrap"::equals);
+        var npc = store.getComponent(bot.ref, NPCComponent.getComponentType());
+        if (slot < 0 || npc == null || !npc.getRole().setActiveMotionController(bot.ref, npc, "Fly", store)) return false;
+        var glider = inventory.getItemStack(slot);
+        inventory.replaceItemStackInSlot(slot, glider, glider.withDurability(Math.max(0, glider.getDurability() - 1)));
+        bot.glide = landing;
+        BotCombatLog.gear(bot.ref, "glide", bot.waterFlight ? "water_return" : "island");
+        bot.travelUntil = time + 3 + position.distance(landing) / 2;
+        return true;
     }
 
     private static boolean guarding(Store<EntityStore> store, Ref<EntityStore> actor) {
@@ -1124,7 +1306,7 @@ public final class MatchBots implements Resource<EntityStore> {
                 }
                 if (support && difficulty < 9 && attackBias == 50 && own.power() * 2 > rival.power()) avoid = false;
                 if (difficulty >= 10 && !avoid && decisiveRival) utility += 2.5 * aggression;
-                if (!avoid && aggression == 0) continue;
+                if (!avoid && (aggression == 0 || (bot.equipment.preparing && distance > 6 && !decisiveRival))) continue;
                 if (plan.hold() && ArenaRace.get(store).activeArena().containsPosition(other.getPosition().x,
                         other.getPosition().y, other.getPosition().z)) utility += 3;
                 if (plan.stayOnCourse() && !avoid) {
@@ -1252,21 +1434,164 @@ public final class MatchBots implements Resource<EntityStore> {
     }
 
     private Vector3dc movementGoal(World world, Bot bot, Vector3d position, Vector3dc goal) {
-        var destination = stepToward(world, position, goal);
-        if (bot.recoveryGoal != null && time < bot.recoveryUntil && position.distanceSquared(bot.recoveryGoal) > 1) {
-            return bot.recoveryGoal;
+        var generator = (IslandWorldGenerator) world.getChunkStore().getGenerator();
+        int seed = (int) world.getWorldConfig().getSeed();
+        bot.closedLinks.values().removeIf(until -> until <= time);
+        if (bot.navigationGoal == null || bot.navigationGoal.distanceSquared(goal) > 25) bot.crossing = null;
+        var route = position.distanceSquared(goal) <= 64 ? null
+            : generator.botRoute(seed, position, goal, bot.closedLinks.keySet(), bot.crossing);
+        bot.crossing = route == null ? null : route.link();
+        var destination = route == null ? goal : route.point();
+        if (bot.recovery != null) {
+            if (time < bot.recoveryUntil && position.distanceSquared(goal) > 1 && bot.target == null) {
+                var step = followDetour(world, bot, position);
+                if (step != null) return step;
+            }
+            bot.recovery = null;
+            bot.movementOrigin = null;
         }
-        if (bot.movementOrigin == null || position.distanceSquared(bot.movementOrigin) > 1
-            || position.distanceSquared(goal) <= 1) {
+        boolean pacing = bot.target == null && bot.progress.stalled(position, goal, time);
+        if (!pacing && (bot.movementOrigin == null || position.distanceSquared(bot.movementOrigin) > 1
+            || position.distanceSquared(goal) <= 1 || (bot.lastWaypoint != null && bot.lastWaypoint.distanceSquared(destination) > 9))) {
             bot.movementOrigin = new Vector3d(position);
             bot.movementSince = time;
-        } else if (time - bot.movementSince >= 2.5) {
+        } else if (pacing || time - bot.movementSince >= 4) {
+            bot.movementOrigin = new Vector3d(position);
             bot.movementSince = time;
-            bot.recoveryGoal = IslandSpawns.patrolPoint(world, position);
-            bot.recoveryUntil = time + 2.5;
-            if (bot.recoveryGoal != null) return bot.recoveryGoal;
+            if (pacing) BotCombatLog.gear(bot.ref, "pacing", "-");
+            // At a chunk corner the way back may be outside both the current and forward sections.
+            for (int dx : new int[]{-2, 2}) for (int dz : new int[]{-2, 2}) {
+                if (routeLoadsRemaining > 0) activateTerrain(world, new Vector3d(position).add(dx, 0, dz));
+            }
+            if (route != null) {
+                bot.closedLinks.put(route.link(), time + 50);
+                bot.crossing = null;
+                var alternative = generator.botRoute(seed, position, goal, bot.closedLinks.keySet(), null);
+                if (alternative != null) {
+                    bot.crossing = alternative.link();
+                    bot.lastWaypoint = new Vector3d(alternative.point());
+                    BotCombatLog.gear(bot.ref, "reroute", "-");
+                    return alternative.point();
+                }
+            }
+            boolean repeated = bot.lastStall != null && time < bot.retryUntil && bot.lastStall.distanceSquared(position) < 16;
+            if (bot.target == null && !repeated) {
+                // Do not keep extending this deadline each time a fallback fails.
+                bot.lastStall = new Vector3d(position);
+                bot.retryUntil = time + 20;
+                bot.recovery = BotSearch.around(world, position, destination, bot.memory, time);
+                if (bot.recovery != null) {
+                    bot.recoveryStep = 0;
+                    bot.recoveryUntil = time + 6;
+                    BotCombatLog.gear(bot.ref, "detour", bot.recovery.reason());
+                    var step = followDetour(world, bot, position);
+                    if (step != null) return step;
+                }
+            }
+            if (bot.station != null) {
+                if (bot.station.workshop() != null) {
+                    bot.workshopRoutes.avoid(bot.station.source(), bot.station.workshop(), time);
+                    BotCombatLog.gear(bot.ref, "route_avoid", "workshop");
+                }
+                bot.station = null;
+                bot.stationAt = time + 18;
+            }
+            if (bot.equipment.preparing) BotEquipment.abandonSurvey(bot.equipment, time);
+            bot.memory.remember(BotMemory.Kind.EMPTY, position, 0, time);
+            var patrol = IslandSpawns.patrolPoint(world, position);
+            if (patrol != null) {
+                bot.recovery = new BotSearch.Detour("patrol", List.of(patrol));
+                bot.recoveryStep = 0;
+                bot.recoveryUntil = time + 3.5;
+                return patrol;
+            }
         }
+        bot.lastWaypoint = new Vector3d(destination);
         return destination;
+    }
+
+    private Vector3dc followDetour(World world, Bot bot, Vector3d position) {
+        var steps = bot.recovery.steps();
+        while (bot.recoveryStep < steps.size() && position.distanceSquared(steps.get(bot.recoveryStep)) <= 1.2) {
+            bot.recoveryStep++;
+        }
+        if (bot.recoveryStep == steps.size()) {
+            bot.memory.scanAt = time;
+            bot.memory.lookout = "lookout".equals(bot.recovery.reason());
+            return null;
+        }
+        var point = steps.get(bot.recoveryStep);
+        if (!IslandSpawns.safe(world, BotHookshot.site(point))) return null;
+        // Skip intermediate centers on straight portions, never a corner in a narrow corridor.
+        var first = point;
+        for (int i = bot.recoveryStep + 1; i < steps.size() && i <= bot.recoveryStep + 3; i++) {
+            var next = steps.get(i);
+            if (next.y != point.y || (next.x != first.x && next.z != first.z)) break;
+            if (!IslandSpawns.safe(world, BotHookshot.site(next))) break;
+            point = next;
+        }
+        bot.thinkAt = Math.min(bot.thinkAt, time + .2);
+        return point;
+    }
+
+    // Outside player view, unloading a living bot sends it back to spawn and loses its route.
+    // Cover a short step across section boundaries using the same load budget as navigation.
+    private void keepBotAreaActive(ChunkStore chunks, Vector3dc position) {
+        int minX = ChunkUtil.chunkCoordinate(position.x() - 4);
+        int maxX = ChunkUtil.chunkCoordinate(position.x() + 4);
+        int minZ = ChunkUtil.chunkCoordinate(position.z() - 4);
+        int maxZ = ChunkUtil.chunkCoordinate(position.z() + 4);
+        int floor = ChunkUtil.chunkCoordinate(Math.max(0, position.y() - 1));
+        int head = ChunkUtil.chunkCoordinate(Math.min(ChunkUtil.HEIGHT_MINUS_1, position.y() + 1));
+        for (int x = minX; x <= maxX; x++) {
+            for (int z = minZ; z <= maxZ; z++) {
+                for (int y = floor; y <= head; y++) {
+                    refreshSection(chunks, x, y, z);
+                }
+            }
+        }
+    }
+
+    private void refreshSection(ChunkStore chunks, int x, int y, int z) {
+        var ref = chunks.getChunkSectionReference(x, y, z);
+        if (ref == null || !ref.isValid()
+            || chunks.getStore().getComponent(ref, ChunkStore.REGISTRY.getNonTickingComponentType()) != null) {
+            if (routeLoadsRemaining > 0) {
+                routeLoadsRemaining--;
+                chunks.getChunkSectionReferenceAsync(x, y, z, GetChunkFlags.SET_TICKING);
+            }
+            return;
+        }
+        var section = chunks.getStore().getComponent(ref, ChunkSection.getComponentType());
+        if (section == null) return;
+        section.resetKeepAlive();
+        section.resetActiveTimer();
+        var column = section.getChunkColumnReference();
+        if (column != null && column.isValid()) {
+            var chunk = chunks.getStore().getComponent(column, WorldChunk.getComponentType());
+            if (chunk != null) chunk.resetKeepAlive();
+        }
+    }
+
+    private void activateRoute(World world, Vector3dc from, Vector3dc toward) {
+        var step = new Vector3d(toward).sub(from);
+        double length = step.length();
+        if (length > 16) step.mul(16 / length);
+        var ahead = new Vector3d(from).add(step);
+        activateTerrain(world, ahead);
+        activateTerrain(world, from);
+    }
+
+    private void activateTerrain(World world, Vector3dc point) {
+        var chunks = world.getChunkStore();
+        var site = BotHookshot.site(point);
+        int x = ChunkUtil.chunkCoordinate(site.x());
+        int z = ChunkUtil.chunkCoordinate(site.z());
+        int floor = ChunkUtil.chunkCoordinate(Math.clamp(site.y() - 2, 0, ChunkUtil.HEIGHT_MINUS_1));
+        int head = ChunkUtil.chunkCoordinate(Math.clamp(site.y() + 1, 0, ChunkUtil.HEIGHT_MINUS_1));
+        for (int y = floor; y <= head; y++) {
+            refreshSection(chunks, x, y, z);
+        }
     }
 
     private static Vector3dc stepToward(World world, Vector3d position, Vector3dc target) {

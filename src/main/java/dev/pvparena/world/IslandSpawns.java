@@ -351,10 +351,17 @@ public final class IslandSpawns {
         var config = GameManager.getConfig(store);
         int radius = Math.min(80, respawn ? config.respawnRadius() : config.spawnRadius());
         var search = search(world, generator, anchor, radius);
-        var candidates = search.sites().stream()
-            .sorted(Comparator.comparing((Site site) -> !active(world, site))
-                .thenComparing(site -> site.kind() == SiteKind.INTERIOR)
-                .thenComparingDouble(site -> Math.abs(distanceSquared(site, anchor) - 24 * 24))).toList();
+        // Split gathering routes before the first cache. Keep the configured radius and
+        // surface preference, even when the first bot has already activated a chunk.
+        double angle = number * Math.PI * (3 - Math.sqrt(5));
+        double range = Math.min(radius, 24);
+        var preferred = new Vector3d(anchor).add(Math.cos(angle) * range, 0, Math.sin(angle) * range);
+        var surface = Comparator.comparing((Site site) -> site.kind() == SiteKind.INTERIOR);
+        var order = config.extras().botMining()
+            ? surface.thenComparingDouble(site -> distanceSquared(site, preferred) + (active(world, site) ? 0 : 16))
+            : Comparator.comparing((Site site) -> !active(world, site)).thenComparing(surface)
+                .thenComparingDouble(site -> Math.abs(distanceSquared(site, anchor) - 24 * 24));
+        var candidates = search.sites().stream().sorted(order).toList();
         return search.next(candidates, site -> nearbyPatrolGround(world, site.x(), site.y(), site.z(), 1, 0) != null);
     }
 

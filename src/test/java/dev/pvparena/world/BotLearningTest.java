@@ -3,6 +3,7 @@ package dev.pvparena.world;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.List;
@@ -11,11 +12,29 @@ import java.util.UUID;
 import org.joml.Vector3d;
 import org.junit.jupiter.api.Test;
 
+import com.hypixel.hytale.protocol.BenchRequirement;
+import com.hypixel.hytale.protocol.BenchType;
 import com.hypixel.hytale.server.core.asset.type.gameplay.DeathConfig.ItemsLossMode;
 
 import dev.pvparena.world.BotMemory.Kind;
 
 class BotLearningTest {
+    @Test void stalledRareLootSearchPausesOnlyWhileTheMaterialIsMissing() {
+        var task = new BotEquipment.Task();
+        String leather = "Ingredient_Leather_Medium";
+        task.deferred = "Weapon_Daggers_Thorium";
+        task.missedLoot("Ingredient_Fabric_Scrap_Linen", 100);
+        assertEquals("Weapon_Daggers_Thorium", task.deferred);
+        task.missedLoot(leather, 100);
+        assertNull(task.deferred);
+        assertTrue(task.waitingForLoot(leather, 1, 141));
+        assertFalse(task.waitingForLoot(leather, 0, 141));
+        assertFalse(task.waitingForLoot("Ingredient_Fabric_Scrap_Linen", 2, 141));
+        assertFalse(task.waitingForLoot("Ingredient_Leather_Heavy", 2, 141));
+        assertFalse(task.waitingForLoot(leather, 1, 220));
+        assertFalse(new BotEquipment.Task().waitingForLoot(leather, 1, 141));
+    }
+
     @Test void saferRouteWinsUntilDangerFades() {
         var memory = new BotMemory();
         var from = new Vector3d();
@@ -55,7 +74,8 @@ class BotLearningTest {
         for (int x = 2; x < 20; x++) memory.remember(Kind.ORE, new Vector3d(x, 0, 0), 2, 2);
         assertEquals(1, memory.supplies(origin, 5, s -> s.kind() == Kind.ORE).block());
         assertEquals(3, memory.supplies(origin, 5, s -> s.kind() == Kind.WOOD).block());
-        assertNull(memory.supplies(origin, 103, s -> true));
+        assertNull(memory.supplies(origin, 103, s -> s.kind() == Kind.WOOD));
+        assertNull(memory.supplies(origin, 603, s -> true));
     }
 
     @Test void itemLossFollowsWorldModeAndRespectsProtectedStacks() {
@@ -134,6 +154,106 @@ class BotLearningTest {
         assertTrue(history.observed(id).disengaged(7));
         assertFalse(history.observed(id).disengaged(7.2));
         assertFalse(history.forRival(UUID.randomUUID()).disengaged(2.1));
+    }
+
+    @Test void expeditionsDoNotImmediatelyRetryTheSameEntrance() {
+        var memory = new BotMemory();
+        var task = new BotEquipment.Task();
+        task.memory = memory;
+        task.surveyGoal = new Vector3d(9, 15, 2);
+        BotEquipment.abandonSurvey(task, 30);
+        assertNull(task.surveyGoal);
+        assertFalse(memory.explored(new Vector3d(11, 15, 2), 50));
+        assertTrue(memory.blocked(new Vector3d(11, 15, 2), 50));
+        assertFalse(memory.blocked(new Vector3d(11, 20, 2), 50));
+        assertFalse(memory.blocked(new Vector3d(11, 15, 2), 66));
+    }
+
+    @Test void exploredCorridorsArePersonalAndDoNotHideOtherFloors() {
+        var memory = new BotMemory();
+        var position = new Vector3d(-7, 68, 3);
+        memory.survey(position, 12, true);
+        position.y += 5;
+        assertFalse(memory.explored(position, 15));
+        var nearby = new Vector3d(-5, 68, 3);
+        assertTrue(memory.explored(nearby, 300));
+        assertFalse(new BotMemory().explored(nearby, 300));
+        assertFalse(memory.explored(nearby, 373));
+    }
+
+    @Test void searchingByShortStepsKeepsTheBeginningOfTheCorridor() {
+        var memory = new BotMemory();
+        var start = new Vector3d(0, 68, 0);
+        memory.survey(start, 0, false);
+        for (int x = 0; x <= 16; x += 2) memory.survey(new Vector3d(x, 68, 0), x + 1, true);
+        assertTrue(memory.explored(start, 20));
+        assertFalse(memory.blocked(start, 20));
+        assertTrue(memory.explored(new Vector3d(16, 68, 0), 20));
+    }
+
+    @Test void remembersUsefulVeinsUntilDepletedEvenAfterSearchingTheCorridor() {
+        var memory = new BotMemory();
+        var from = new Vector3d(0, 68, 0);
+        var point = new Vector3d(81, 68, 0);
+        memory.remember(Kind.ORE, point, 5, 1);
+        memory.survey(point, 2, true);
+        assertNull(memory.vein(from, 100, s -> s.block() == 6));
+        assertEquals(point, memory.vein(from, 200, s -> s.block() == 5).point());
+        memory.survey(point, 201, false);
+        assertNull(memory.vein(from, 202, s -> true));
+        assertEquals(point, memory.vein(from, 240, s -> true).point());
+        memory.forget(s -> s.point().equals(point));
+        assertNull(memory.vein(from, 241, s -> true));
+    }
+
+    @Test void nearOreCountsForToolChoiceAndOneLargeVeinDoesNotEraseOtherMetals() {
+        var memory = new BotMemory();
+        var from = new Vector3d(0, 68, 0);
+        memory.remember(Kind.ORE, new Vector3d(1, 68, 0), 8, 10);
+        for (int i = 0; i < 40; i++) memory.remember(Kind.ORE, new Vector3d(i, 68, 8), 9, 20);
+        assertNull(memory.vein(from, 30, s -> s.block() == 8));
+        assertNotNull(memory.vein(from, 30, 0, s -> s.block() == 8));
+        assertNull(memory.vein(from, 611, 0, s -> s.block() == 8));
+    }
+
+    @Test void onlyNewProgressTowardsEachProcessorExtendsTheTrip() {
+        var task = new BotEquipment.Task();
+        task.metalTrip = true;
+        var bench = new Arena(0, 67, 0, 0);
+        var far = new Vector3d(80.5, 68, .5);
+        var near = new Vector3d(64.5, 68, .5);
+        task.approachProcessor(bench, far, 10);
+        task.approachProcessor(bench, near, 20);
+        assertEquals(20, task.progressAt);
+        task.approachProcessor(bench, far, 30);
+        task.approachProcessor(new Arena(20, 67, 0, 0), near, 40);
+        task.approachProcessor(bench, near, 50);
+        assertEquals(20, task.progressAt);
+        task.approachProcessor(bench, new Vector3d(56.5, 68, .5), 60);
+        assertEquals(60, task.progressAt);
+    }
+
+    @Test void handCraftingRequiresExplicitFieldcraft() {
+        assertFalse(BotEquipment.allowsFieldcraft(null));
+        assertFalse(BotEquipment.allowsFieldcraft(new BenchRequirement[0]));
+        var req = new BenchRequirement();
+        req.id = "Fieldcraft";
+        req.type = BenchType.Crafting;
+        req.requiredTierLevel = 1;
+        var requirements = new BenchRequirement[] { req };
+        assertTrue(BotEquipment.allowsFieldcraft(requirements));
+        req.type = BenchType.Processing;
+        assertFalse(BotEquipment.allowsFieldcraft(requirements));
+        req.type = BenchType.Crafting;
+        req.id = "Weapon_Bench";
+        assertFalse(BotEquipment.allowsFieldcraft(requirements));
+    }
+
+    @Test void affordableBatchesWinOverProjectsMissingSeveralBars() {
+        assertEquals(0, BotEquipment.batchValue(0, 0));
+        assertTrue(BotEquipment.batchValue(0, 4) > BotEquipment.batchValue(0, 7));
+        assertTrue(BotEquipment.batchValue(1, 0) > BotEquipment.batchValue(.75, 1));
+        assertTrue(BotEquipment.batchValue(.75, 1) > BotEquipment.batchValue(.25, 4));
     }
 
     @Test void movementAndWeaponChangesOverrideOldObservations() {
