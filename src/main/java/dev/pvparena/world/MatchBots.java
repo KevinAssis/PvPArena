@@ -132,6 +132,8 @@ public final class MatchBots implements Resource<EntityStore> {
         private transient double shotAt;
         private transient double guardAfter;
         private final transient BotCombat.RetreatProgress retreatProgress = new BotCombat.RetreatProgress();
+        private final transient BotCombat.Pursuit pursuit = new BotCombat.Pursuit();
+        private transient Ref<EntityStore> blockedRival;
         private transient Ref<EntityStore> breakoutTarget;
         private transient double breakoutUntil;
         private transient Vector3d targetSample;
@@ -146,6 +148,7 @@ public final class MatchBots implements Resource<EntityStore> {
         private transient double hookAt;
         private transient double travelUntil;
         private transient double stationAt;
+        private transient double objectiveStationAt;
         private transient Vector3dc reportedSurvey;
         private transient IslandTransit.BotTrip station;
         private final transient BotWorkshopRoutes workshopRoutes = new BotWorkshopRoutes();
@@ -470,6 +473,8 @@ public final class MatchBots implements Resource<EntityStore> {
         bot.shooter = null;
         bot.guardAfter = time;
         bot.retreatProgress.reset();
+        bot.pursuit.reset();
+        bot.blockedRival = null;
         bot.breakoutTarget = null;
         bot.breakoutUntil = 0;
         bot.targetSample = null;
@@ -534,7 +539,8 @@ public final class MatchBots implements Resource<EntityStore> {
         marked.setMarkedEntity(DAGGER_GUARD, null);
         marked.setMarkedEntity(SWORD_GUARD, null);
         var position = transform.getPosition();
-        keepBotAreaActive(world.getChunkStore(), position);
+        // Retain the current observation radius while finishing a nearby vein at a chunk edge.
+        keepBotAreaActive(world.getChunkStore(), position, bot.equipment.finishMetal == null ? 4 : 8);
         if (!IslandMobility.available(store, actor) || IslandTransit.travelling(store, actor)) return;
         if (bot.workshopRoutes.observe(position, time)) BotCombatLog.gear(actor, "route_learned", "workshop");
         if (time >= bot.waterAgain && config.extras().botGlider()
@@ -578,6 +584,10 @@ public final class MatchBots implements Resource<EntityStore> {
         board.refresh(store, config, time);
         var standing = board.get(bot.id);
         var plan = BotStrategy.plan(arena, bot.id, position, goal, config, standing);
+        if (plan == BotStrategy.Plan.FREE && goal != null && arena.kind() != ArenaRace.Kind.RACE
+            && config.extras().objectivePoints() > 0 && !bot.waterFlight && !arena.travelLocked(IslandTransit.RACE_LOCK_SECONDS)) {
+            plan = objectiveByCrystal(world, store, config, bot, arena, position, goal);
+        }
         double priority = plan.priority();
         if (plan == BotStrategy.Plan.FREE) goal = null;
         boolean needsWeapon = !BotEquipment.hasMelee(store, actor);
@@ -603,7 +613,9 @@ public final class MatchBots implements Resource<EntityStore> {
         Support support = null;
         String assignment = null;
         if (MatchTeams.enabled(config) && MatchTeams.get(store).team(bot.id) != 0) {
-            if (committed && plan.hold()) {
+            // Choose individual guard posts on the final approach. Until then every
+            // defender uses the same advertised arena for crystal travel.
+            if (committed && plan.hold() && position.distanceSquared(arena.center()) < 38 * 38) {
                 var post = guardPost(store, bot, arena);
                 if (IslandSpawns.safe(world, BotHookshot.site(post))) goal = post;
                 assignment = goal.equals(arena.center()) ? "anchor" : "flank";
@@ -713,6 +725,14 @@ public final class MatchBots implements Resource<EntityStore> {
             }
         }
         var previousTarget = bot.target;
+        if (target == null || !target.equals(previousTarget) || committed || defending) {
+            bot.pursuit.reset();
+        } else if (bot.pursuit.stalled(position, store.getComponent(target, TransformComponent.getComponentType()).getPosition(), time)) {
+            if (config.extras().botCombatLog()) bot.decisions.record(actor, target, "unreachable", time);
+            bot.blockedRival = target;
+            bot.lastSeen = null;
+            target = null;
+        }
         bot.target = target;
         if (target == null && config.extras().botCombatLog()) bot.decisions.record(actor, null, "leave", time);
         marked.setMarkedEntity(RANGED_TARGET, null);
@@ -880,7 +900,7 @@ public final class MatchBots implements Resource<EntityStore> {
             bot.thinkAt = Math.min(bot.thinkAt, time + workInterval);
         }
         if (goal == null) goal = roam(world, bot, position);
-        if (goal == bot.equipment.surveyGoal && goal != bot.reportedSurvey) {
+        if (goal == bot.equipment.surveyGoal && !goal.equals(bot.reportedSurvey)) {
             bot.reportedSurvey = goal;
             BotCombatLog.gear(actor, "prospect", goal.y() < position.y - 2 ? "below" : "landmark");
         }
@@ -895,8 +915,12 @@ public final class MatchBots implements Resource<EntityStore> {
         }
         if (bot.station != null) {
             var crystal = bot.station.source();
-            if (BotHookshot.blockAt(world, crystal.x(), crystal.y() - 1, crystal.z()) >= 0
-                && !IslandMobility.present(world, crystal, generator.mobility().pad())) bot.station = null;
+            int floor = BotHookshot.blockAt(world, crystal.x(), crystal.y() - 1, crystal.z());
+            if (floor >= 0 && !bot.workshopRoutes.sourceAvailable(crystal, floor, generator.mobility().pad(), true, time)) {
+                BotCombatLog.gear(actor, "station_missing", "source");
+                bot.station = null;
+                bot.stationAt = time;
+            }
         }
         if (bot.station != null) {
             var crystal = bot.station.source();
@@ -930,7 +954,14 @@ public final class MatchBots implements Resource<EntityStore> {
                 activateTerrain(world, goal);
                 for (var shaft : generator.botShafts((int) world.getWorldConfig().getSeed(), position)) {
                     if (Math.hypot(position.x - shaft.x(), position.z - shaft.z()) <= 27) {
-                        activateTerrain(world, new Vector3d(shaft.x(), shaft.bottom(), shaft.z()));
+                        // The ladder can be across a horizontal section edge and also cross
+                        // a vertical edge. Loading just the floor leaves the top invisible.
+                        var chunks = world.getChunkStore();
+                        int x = ChunkUtil.chunkCoordinate(shaft.x()), z = ChunkUtil.chunkCoordinate(shaft.z());
+                        int top = ChunkUtil.chunkCoordinate(Math.min(ChunkUtil.HEIGHT_MINUS_1, shaft.top() + 2));
+                        for (int y = ChunkUtil.chunkCoordinate(Math.max(0, shaft.bottom() - 1)); y <= top; y++) {
+                            refreshSection(chunks, x, y, z);
+                        }
                     }
                 }
             }
@@ -979,6 +1010,29 @@ public final class MatchBots implements Resource<EntityStore> {
         if (config.extras().botBuilding() && bot.glide == null && time >= bot.buildAt
             && BotActions.bridgeStep(world, store, actor, position, destination)) bot.buildAt = time + 3;
         marked.getStoredPosition(0).set(destination);
+    }
+
+    private BotStrategy.Plan objectiveByCrystal(World world, Store<EntityStore> store, PvPConfig config, Bot bot,
+                                                 ArenaRace arena, Vector3dc position, Vector3dc goal) {
+        var islands = (IslandWorldGenerator) world.getChunkStore().getGenerator();
+        var trip = bot.station;
+        if (trip == null || trip.workshop() != null || !Objects.equals(trip.arena(), arena.activeArena())
+            || trip.goal().distanceSquared(goal) > 4) {
+            if (time < bot.stationAt || time < bot.objectiveStationAt) return BotStrategy.Plan.FREE;
+            bot.objectiveStationAt = time + 4;
+            trip = IslandTransit.planBotTrip(bot.ref, store, world, islands, position, goal, true, null, bot.workshopRoutes, time);
+            if (trip == null) return BotStrategy.Plan.FREE;
+        }
+        double approach = Math.sqrt(IslandSpawns.distanceSquared(trip.source(), position));
+        double delivery = arena.seekingArtifact(bot.id) ? goal.distance(arena.center()) : 0;
+        var plan = BotStrategy.crystalObjective(arena.kind(), arena.secondsRemaining(),
+            3 * (1 + config.extras().botSpeedPercent() / 100.), approach,
+            islands.mobility().travel().waitSeconds(), trip.landingCost() + delivery);
+        if (plan != BotStrategy.Plan.FREE && bot.station != trip) {
+            bot.station = trip;
+            BotCombatLog.gear(bot.ref, "objective_route", "station");
+        }
+        return plan;
     }
 
     private boolean startGlide(Store<EntityStore> store, Bot bot, Vector3dc position, Vector3d landing) {
@@ -1032,6 +1086,7 @@ public final class MatchBots implements Resource<EntityStore> {
     private boolean shoot(World world, Store<EntityStore> store, Bot bot, Ref<EntityStore> target, Vector3d from, Vector3dc aim,
                           int difficulty, int cadence) {
         if (BotActions.shoot(world, store, bot.ref, from, aim)) {
+            bot.pursuit.reset();
             BotCombatLog.attack(bot.ref, target, "arrow");
             bot.hitAt = time + CombatCadence.interval(2.2 - .18 * difficulty, cadence);
             bot.rangedUntil = bot.hitAt + .15;
@@ -1339,6 +1394,8 @@ public final class MatchBots implements Resource<EntityStore> {
                 utility = BotStrategy.huntValue(reward, hp == null ? 100 : hp.get(), bonus, remaining,
                     standing.winsWith(reward + (remaining == 1 ? bonus : 0)));
             }
+            // Only suppress the same voluntary chase. Retaliation, escape and support still take priority.
+            if (!avoid && ref.equals(bot.blockedRival) && bot.pursuit.blocked(position, other.getPosition(), time)) continue;
             utility *= 1 - Math.min(1, distance / range) * .8;
             if (avoid) utility = 4.5 - distance * .15;
             if (ref.equals(bot.target)) utility += Math.min(.22, utility * .18) + .32;
@@ -1536,11 +1593,11 @@ public final class MatchBots implements Resource<EntityStore> {
 
     // Outside player view, unloading a living bot sends it back to spawn and loses its route.
     // Cover a short step across section boundaries using the same load budget as navigation.
-    private void keepBotAreaActive(ChunkStore chunks, Vector3dc position) {
-        int minX = ChunkUtil.chunkCoordinate(position.x() - 4);
-        int maxX = ChunkUtil.chunkCoordinate(position.x() + 4);
-        int minZ = ChunkUtil.chunkCoordinate(position.z() - 4);
-        int maxZ = ChunkUtil.chunkCoordinate(position.z() + 4);
+    private void keepBotAreaActive(ChunkStore chunks, Vector3dc position, int radius) {
+        int minX = ChunkUtil.chunkCoordinate(position.x() - radius);
+        int maxX = ChunkUtil.chunkCoordinate(position.x() + radius);
+        int minZ = ChunkUtil.chunkCoordinate(position.z() - radius);
+        int maxZ = ChunkUtil.chunkCoordinate(position.z() + radius);
         int floor = ChunkUtil.chunkCoordinate(Math.max(0, position.y() - 1));
         int head = ChunkUtil.chunkCoordinate(Math.min(ChunkUtil.HEIGHT_MINUS_1, position.y() + 1));
         for (int x = minX; x <= maxX; x++) {

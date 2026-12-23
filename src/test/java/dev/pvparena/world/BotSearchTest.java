@@ -2,6 +2,7 @@ package dev.pvparena.world;
 
 import static org.junit.jupiter.api.Assertions.*;
 
+import java.util.ArrayList;
 import java.util.List;
 import java.util.function.Predicate;
 
@@ -14,6 +15,97 @@ import dev.pvparena.world.IslandWorldGenerator.SiteKind;
 class BotSearchTest {
     private static final Site START = new Site(0, 12, 0, SiteKind.PLAIN);
 
+    @Test void lookForTheLastUnitsWithoutDivertingFromAnObjective() {
+        var free = new BotEquipment.Detour(null, 999);
+        assertTrue(BotEquipment.nearBatch(9, 8, free));
+        assertTrue(BotEquipment.nearBatch(9, 7, free));
+        assertFalse(BotEquipment.nearBatch(9, 6, free));
+        assertFalse(BotEquipment.nearBatch(9, 9, free));
+        assertFalse(BotEquipment.nearBatch(2, 0, free));
+        assertFalse(BotEquipment.nearBatch(9, 8, new BotEquipment.Detour(new Vector3d(), 999)));
+    }
+
+    @Test void rememberedOreAtAChunkEdgeMustBeOnTheSameFloorAndReachable() {
+        var memory = new BotMemory();
+        var origin = new Vector3d(4.5, 142, 27.5);
+        var desired = new Vector3d(2.5, 141.5, 33.5);
+        memory.remember(BotMemory.Kind.ORE, new Vector3d(5, 142, 27), 2, 1);
+        memory.remember(BotMemory.Kind.ORE, new Vector3d(4.5, 137, 27.5), 1, 1);
+        memory.remember(BotMemory.Kind.ORE, new Vector3d(4.5, 142, 47.5), 1, 1);
+        memory.remember(BotMemory.Kind.ORE, desired, 1, 1);
+        assertEquals(desired, memory.nearbyVein(origin, 5, s -> s.block() == 1).point());
+        memory.survey(desired, 6, false);
+        assertNull(memory.nearbyVein(origin, 7, s -> s.block() == 1));
+        assertNotNull(memory.nearbyVein(origin, 42, s -> s.block() == 1));
+        assertNull(memory.nearbyVein(origin, 601, s -> true));
+    }
+
+    @Test void minerKeepsOneStepOutOfTheIronVein() {
+        // Seed 1797174526655. The vein goes from y=261 to 259 below a cave floor at 262.
+        Predicate<Site> ledge = s -> s.x() == -106 && s.y() == 262 && s.z() == -236;
+        assertTrue(BotSearch.miningExit(-107, 261, -236, 262, ledge));
+        assertFalse(BotSearch.miningExit(-107, 260, -236, 261, ledge));
+        assertFalse(BotSearch.miningExit(-107, 260, -236, 262, s -> true));
+        assertFalse(BotSearch.miningExit(-107, 261, -236, 262, s -> s.x() == -106 && s.z() == -235));
+    }
+
+    @Test void aSteppedVeinCanStillBeWorkedFromTheSide() {
+        for (int y = 40; y > 36; y--) {
+            var step = new Site(y + 1, y + 1, -5, SiteKind.PLAIN);
+            assertTrue(BotSearch.miningExit(y, y, -5, y + 1, step::equals));
+        }
+    }
+
+    @Test void shallowVeinAllowsOneFlatStepButCannotUseTheRemovedOreAsTheRim() {
+        var ore = new Site(3, 142, 32, SiteKind.PLAIN);
+        var flat = new Site(4, 141, 32, SiteKind.PLAIN);
+        var rim = new Site(5, 142, 32, SiteKind.PLAIN);
+        assertTrue(BotSearch.miningExit(3, 141, 32, 142, List.of(flat, rim)::contains));
+        assertFalse(BotSearch.miningExit(3, 141, 32, 142, List.of(ore, flat)::contains));
+        assertFalse(BotSearch.miningExit(3, 141, 32, 142, List.of(ore, rim)::contains));
+    }
+
+    @Test void doNotTargetTheCeilingOfTheFloorBelowFromAbove() {
+        assertFalse(BotSearch.candidateOre(140, 141, 0));
+        assertTrue(BotSearch.candidateOre(141, 142, 795));
+        assertTrue(BotSearch.candidateOre(140, 138, 0));
+        assertTrue(BotSearch.candidateOre(140, 141, -1));
+    }
+
+    @Test void sideRoomsFollowOpenCorridorsOnThisFloorEvenAtNegativeCoordinates() {
+        var interior = new IslandInterior.Layout(43, false, 3, 2, 7, 65, 14, 1, 1, List.of(), .35);
+        var sites = new ArrayList<Site>();
+        IslandWorldGenerator.addSideRooms(sites, interior, -30, 75, 45, -43, -3, 45, 18);
+        assertTrue(sites.contains(new Site(-58, 72, 45, SiteKind.INTERIOR)));
+        assertTrue(sites.contains(new Site(-30, 72, 45, SiteKind.INTERIOR)));
+        for (var room : sites) {
+            assertEquals(72, room.y());
+            assertTrue(interior.open((room.x() + 30 - 14) / 2, -3, (room.z() - 45) / 2, 18));
+        }
+        sites.clear();
+        IslandWorldGenerator.addSideRooms(sites, interior, -30, 75, 45, -43, -4, 45, 18);
+        assertTrue(sites.isEmpty());
+    }
+
+    @Test void repeatedFailedSearchesBackOffUntilTheBotActuallyGetsThere() {
+        var memory = new BotMemory();
+        var point = new Vector3d(12, 50, -30);
+        memory.survey(point, 0, false);
+        memory.survey(point, 10, false);
+        assertFalse(memory.blocked(point, 35));
+        memory.survey(new Vector3d(point).add(1, 0, 0), 35, false);
+        assertTrue(memory.blocked(point, 104));
+        assertFalse(memory.blocked(point, 105));
+        memory.survey(point, 105, false);
+        assertTrue(memory.blocked(point, 244));
+        memory.survey(new Vector3d(point).add(0, 5, 0), 244, true);
+        assertTrue(memory.blocked(point, 244));
+        memory.survey(new Vector3d(point).add(2, 0, 0), 244, true);
+        assertFalse(memory.blocked(point, 244));
+        memory.survey(point, 245, false);
+        assertFalse(memory.blocked(point, 280));
+    }
+
     @Test void mazeExitIsAtGroundLevelAndCaveExitIsAboveTheLadder() {
         var maze = new IslandWorldGenerator.Shaft(-134, 26, 82, 73, 78, 73);
         assertFalse(maze.needsExit(73));
@@ -22,6 +114,17 @@ class BotSearchTest {
         assertFalse(cave.needsExit(72));
         assertTrue(cave.needsExit(68));
         assertFalse(cave.needsExit(50));
+    }
+
+    @Test void stackedIslandsAreNotAdditionalFloorsOfTheSameLadder() {
+        var cave = new IslandWorldGenerator.Shaft(5, 30, 145, 132);
+        assertEquals(146, BotLadder.destinationFloor(cave, new Vector3d(2, 92, 28)));
+        assertEquals(146, BotLadder.destinationFloor(cave, new Vector3d(-50, 132, 28)));
+        assertEquals(132, BotLadder.destinationFloor(cave, new Vector3d(2, 131, 28)));
+        assertEquals(137, BotLadder.destinationFloor(cave, new Vector3d(2, 137, 28)));
+        var maze = new IslandWorldGenerator.Shaft(-134, 26, 82, 73, 78, 73);
+        assertEquals(73, BotLadder.destinationFloor(maze, new Vector3d(-130, 120, 21)));
+        assertEquals(78, BotLadder.destinationFloor(maze, new Vector3d(-130, 78, 21)));
     }
     @Test void seeksNearbyMazeForMissingLootButKeepsLocalCaveAsFallback() {
         var from = new Vector3d(.5, 12, .5);
@@ -81,13 +184,27 @@ class BotSearchTest {
         assertNull(BotSearch.around(START, goal, s -> false, p -> true, p -> true, 0));
     }
 
+    @Test void unloadingAMissingPadDoesNotMakeItAValidDepartureAgain() {
+        var routes = new BotWorkshopRoutes();
+        var source = new Site(-8, 185, 328, SiteKind.PLAIN);
+        assertFalse(routes.sourceAvailable(source, -1, 80, false, 0));
+        assertTrue(routes.sourceAvailable(source, -1, 80, true, 1));
+        assertFalse(routes.sourceAvailable(source, 14, 80, true, 10));
+        assertFalse(routes.sourceAvailable(source, -1, 80, true, 189));
+        assertTrue(new BotWorkshopRoutes().sourceAvailable(source, -1, 80, true, 15));
+        assertTrue(routes.sourceAvailable(source, -1, 80, true, 190));
+        assertFalse(routes.sourceAvailable(source, 0, 80, true, 191));
+        assertTrue(routes.sourceAvailable(source, 80, 80, false, 192));
+        assertFalse(routes.missing(source, 193));
+    }
+
     @Test void learnsOnlyAfterObservingTheActualLandingAndFinishingTheWalk() {
         var memory = new BotWorkshopRoutes();
         var closed = new Site(60, 30, 0, SiteKind.PLAIN);
         var fallback = new Site(62, 30, 5, SiteKind.PLAIN);
         var site = new Arena(80, 29, 5, 5);
         var goal = new Vector3d(80.5, 30, 5.5);
-        var trip = new IslandTransit.BotTrip(START, List.of(closed, fallback), null, goal, site);
+        var trip = new IslandTransit.BotTrip(START, List.of(closed, fallback), null, goal, site, 0);
         memory.depart(trip, 0, 1);
         assertFalse(memory.observe(goal, 2));
         assertFalse(memory.observe(new Vector3d(62.5, 30, 5.5), 4));
@@ -106,7 +223,7 @@ class BotSearchTest {
         var site = new Arena(80, 29, 5, 5);
         var pad = new Site(81, 30, 6, SiteKind.PLAIN);
         var goal = new Vector3d(80.5, 30, 5.5);
-        var trip = new IslandTransit.BotTrip(START, List.of(pad), null, goal, site);
+        var trip = new IslandTransit.BotTrip(START, List.of(pad), null, goal, site, 0);
         memory.depart(trip, 1, 1);
         memory.interrupt();
         assertFalse(memory.observe(goal, 2));
@@ -147,11 +264,51 @@ class BotSearchTest {
             < BotEquipment.processorCost(position, b, tannery, a));
     }
 
+    @Test void afterSmeltingCompareTheFinalBenchFromTheFurnace() {
+        var furnace = new Vector3d(6.5, 185, 317.5);
+        var original = new Arena(-21, 145, -32, 7);
+        var underfoot = new Arena(-40, 145, 316, 7);
+        var sameLevel = new Arena(-139, 184, 244, 7);
+        assertTrue(BotEquipment.finishingCost(furnace, sameLevel) < BotEquipment.finishingCost(furnace, underfoot));
+        assertTrue(BotEquipment.finishingCost(furnace, underfoot) < BotEquipment.finishingCost(furnace, original));
+        assertEquals(0, BotEquipment.finishingCost(furnace, new Arena(6, 184, 317, 7)));
+    }
+
     @Test void prefersAStationOnTheWorkshopLevelToAnOverlappingIsland() {
         var furnace = new Vector3d(-163.5, 146, -52.5);
         var upper = new Site(-188, 185, -31, SiteKind.PLAIN);
         var sameLevel = new Site(-133, 146, 10, SiteKind.PLAIN);
         assertTrue(IslandTransit.landingCost(sameLevel, furnace) < IslandTransit.landingCost(upper, furnace));
+    }
+
+    @Test void aSlightlyFartherCrystalAvoidsTwoLongCrossingsToTheFurnace() {
+        int seed = (int) 1797174526656L;
+        var terrain = new IslandScatter(112, .8, 5, 100, 65, 265, 5, 40, 7, 0, true, .78);
+        var furnace = new Vector3d(370.5, 71, 50.5);
+        var otherIsland = new Site(447, 69, 104, SiteKind.PLAIN);
+        var sameIsland = new Site(464, 71, -11, SiteKind.PLAIN);
+        double nearer = IslandTransit.landingCost(otherIsland, furnace);
+        double farther = IslandTransit.landingCost(sameIsland, furnace);
+        assertTrue(nearer < farther);
+        assertEquals(0, IslandWorldGenerator.bridgeDetour(terrain, seed, true, sameIsland, furnace));
+        assertTrue(nearer + IslandWorldGenerator.bridgeDetour(terrain, seed, true, otherIsland, furnace) > farther);
+        assertEquals(0, IslandWorldGenerator.bridgeDetour(null, seed, true, otherIsland, furnace));
+    }
+
+    @Test void reachingTheCenterOfAMergedIslandAdvancesTheRoute() {
+        int seed = (int) 1797174526685L;
+        var terrain = new IslandScatter(112, .8, 5, 100, 65, 265, 5, 40, 7, 0, true, .78);
+        var center = new Vector3d(-59.5, 185, 375.5);
+        var neighbor = new Vector3d(-96.5, 185, 386.5);
+        var furnace = new Vector3d(7.5, 185, 313.5);
+        var a = IslandWorldGenerator.closestPlot(terrain, seed, center);
+        var b = IslandWorldGenerator.closestPlot(terrain, seed, neighbor);
+        assertEquals(-60, a.x());
+        assertEquals(-97, b.x());
+        assertEquals(a, IslandWorldGenerator.closestPlot(terrain, seed, furnace));
+        assertTrue(IslandWorldGenerator.sharedGround(terrain, seed, b, neighbor, a, furnace));
+        var above = new IslandScatter.Spot(-97, 225, 386, 3, 80, 0);
+        assertFalse(IslandWorldGenerator.sharedGround(terrain, seed, above, neighbor, a, furnace));
     }
 
     @Test void plansVerticalTripsFromTheStationEvenWhenHorizontalAimIsZero() {

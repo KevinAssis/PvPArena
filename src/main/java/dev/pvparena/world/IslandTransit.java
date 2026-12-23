@@ -1,6 +1,7 @@
 package dev.pvparena.world;
 
 import java.util.Comparator;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Objects;
 import java.util.concurrent.CompletableFuture;
@@ -42,9 +43,10 @@ public final class IslandTransit {
     private static final int MIN_ROUTE = 24;
     private static final int MIN_HEIGHT_CHANGE = 12;
     private static final int ARENA_BUFFER = 32;
-    private static final int RACE_LOCK_SECONDS = 12;
+    static final int RACE_LOCK_SECONDS = 12;
 
-    record BotTrip(Site source, List<Site> destinations, Arena arena, Vector3dc goal, Arena workshop) {}
+    record BotTrip(Site source, List<Site> destinations, Arena arena, Vector3dc goal, Arena workshop,
+                   double landingCost) {}
 
     private IslandTransit() {}
 
@@ -136,8 +138,8 @@ public final class IslandTransit {
             .filter(site -> IslandSpawns.distanceSquared(site, position) <= radius * radius)
             .filter(site -> Math.abs(site.y() - position.y()) <= 6)
             .filter(site -> workshop == null || !routes.blocked(site, workshop, time))
-            .filter(site -> IslandMobility.present(world, site, islands.mobility().pad())
-                || (marked && BotHookshot.blockAt(world, site.x(), site.y() - 1, site.z()) < 0))
+            .filter(site -> routes.sourceAvailable(site,
+                BotHookshot.blockAt(world, site.x(), site.y() - 1, site.z()), islands.mobility().pad(), marked, time))
             .sorted(Comparator.comparingDouble(site -> IslandSpawns.distanceSquared(site, position)))
             .limit(workshop == null ? 1 : 3).toList();
         if (sources.isEmpty()) return null;
@@ -146,8 +148,14 @@ public final class IslandTransit {
         // Share a single terrain query among departures. destinations still checks the exact range per source.
         var stations = sources.size() == 1 ? islands.stations(seed, first.x(), first.z(), settings.range())
             : islands.stations(seed, at.x(), at.z(), settings.range() + radius);
+        stations = stations.stream().filter(site -> !routes.missing(site, time)).toList();
         BotTrip best = null;
         double bestCost = Double.POSITIVE_INFINITY;
+        // Only price the shortlists of eligible stations. Several departures can share a landing.
+        var landings = new HashMap<Site, Double>();
+        java.util.function.ToDoubleFunction<Site> costToGoal = site -> landings.computeIfAbsent(site, candidate ->
+            landingCost(candidate, goal) + (workshop != null || objective
+                ? IslandWorldGenerator.bridgeDetour(islands.scatter(), seed, islands.connectIslands(), candidate, goal) : 0));
         for (var source : sources) {
             var aim = new Vector3d(goal).sub(source.x() + .5, source.y(), source.z() + .5);
             var direction = botDirection(aim, objective && arena != null);
@@ -156,12 +164,12 @@ public final class IslandTransit {
             var targets = destinations(stations, source, aim, arena, direction, settings.range(), goal);
             if (targets.isEmpty()) continue;
             double walk = Math.sqrt(IslandSpawns.distanceSquared(source, position));
-            if (workshop != null) {
+            if (workshop != null || objective) {
                 targets = targets.stream().sorted(Comparator.comparingDouble(site ->
-                    landingCost(site, goal) - routes.landingBonus(source, site, workshop, time))).toList();
+                    costToGoal.applyAsDouble(site) - (workshop == null ? 0 : routes.landingBonus(source, site, workshop, time)))).toList();
             }
             var landing = targets.getFirst();
-            double cost = Math.max(walk, remaining * 3) + landingCost(landing, goal);
+            double cost = Math.max(walk, remaining * 3) + costToGoal.applyAsDouble(landing);
             if (workshop == null) {
                 if (walk > 34 && cost + MIN_ROUTE >= position.distance(goal)) continue;
             } else {
@@ -171,7 +179,7 @@ public final class IslandTransit {
             }
             if (cost < bestCost) {
                 bestCost = cost;
-                best = new BotTrip(source, targets, arena, new Vector3d(goal), workshop);
+                best = new BotTrip(source, targets, arena, new Vector3d(goal), workshop, costToGoal.applyAsDouble(landing));
             }
         }
         return best;

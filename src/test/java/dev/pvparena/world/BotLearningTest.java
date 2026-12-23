@@ -156,6 +156,61 @@ class BotLearningTest {
         assertFalse(history.forRival(UUID.randomUUID()).disengaged(2.1));
     }
 
+    @Test void seeksObservedMazePotsWithinBudgetAndSwitchesWhenStuck() {
+        var task = new BotEquipment.Task();
+        task.memory = new BotMemory();
+        var loot = new IslandWorldGenerator.Loot(.5, 12, .1, 13);
+        var from = new Vector3d();
+        var near = new Vector3d(8, 0, 0);
+        var far = new Vector3d(18, 0, 0);
+        task.memory.remember(Kind.CACHE, new Vector3d(4, 0, 0), 11, 0);
+        task.memory.remember(Kind.CACHE, near, 12, 0);
+        task.memory.remember(Kind.CACHE, far, 13, 0);
+        var race = new BotEquipment.Detour(new Vector3d(-10, 0, 0), 15);
+        assertNull(BotEquipment.rememberedPot(task, from, 0, loot, race));
+        var free = BotEquipment.Detour.REARM;
+        assertEquals(near, BotEquipment.rememberedPot(task, from, 1, loot, free));
+        assertEquals(near, BotEquipment.rememberedPot(task, from, 14, loot, free));
+        assertEquals(far, BotEquipment.rememberedPot(task, from, 15, loot, free));
+        assertTrue(task.memory.blocked(near, 16));
+        task.memory.forget(s -> s.point().equals(far));
+        assertNull(BotEquipment.rememberedPot(task, from, 40, loot, free));
+        assertFalse(task.memory.blocked(far, 40));
+        assertEquals(near, BotEquipment.rememberedPot(task, from, 51, loot, free));
+        assertNull(BotEquipment.rememberedPot(task, from, 71, loot, free));
+    }
+
+    @Test void arrivingAtWorkshopKeepsItAvailableAndOnlyFailuresDelayRetry() {
+        var task = new BotEquipment.Task();
+        task.memory = new BotMemory();
+        var first = new Arena(2, 4, 6, 1);
+        var second = new Arena(8, 4, 6, 1);
+        task.surveyWorkshop = first;
+        BotEquipment.finishWorkshopSurvey(task, 15, false);
+        assertEquals(105., task.triedWorkshops.get(first));
+        task.surveyWorkshop = second;
+        BotEquipment.finishWorkshopSurvey(task, 32, true);
+        assertNull(task.surveyWorkshop);
+        assertEquals(32, task.reconsiderAt);
+        assertFalse(task.triedWorkshops.containsKey(second));
+        assertTrue(task.triedWorkshops.containsKey(first));
+        assertEquals(List.of(second), task.memory.workshops(new Vector3d(), List.of()));
+    }
+
+    @Test void interruptingAfterArrivalDoesNotBlockTheLootArea() {
+        var task = new BotEquipment.Task();
+        task.memory = new BotMemory();
+        var pot = new Vector3d(8, 0, 0);
+        task.potGoal = pot;
+        task.potUntil = 20;
+        BotEquipment.reachedPot(task, new Vector3d(5, 0, 0));
+        assertEquals(pot, task.potGoal);
+        BotEquipment.reachedPot(task, new Vector3d(6, 0, 1));
+        assertNull(task.potGoal);
+        BotEquipment.abandonSurvey(task, 10);
+        assertFalse(task.memory.blocked(pot, 11));
+    }
+
     @Test void expeditionsDoNotImmediatelyRetryTheSameEntrance() {
         var memory = new BotMemory();
         var task = new BotEquipment.Task();
@@ -254,6 +309,39 @@ class BotLearningTest {
         assertTrue(BotEquipment.batchValue(0, 4) > BotEquipment.batchValue(0, 7));
         assertTrue(BotEquipment.batchValue(1, 0) > BotEquipment.batchValue(.75, 1));
         assertTrue(BotEquipment.batchValue(.75, 1) > BotEquipment.batchValue(.25, 4));
+    }
+
+    @Test void stopsChasingAcrossAFloorButRespondsToANewOpportunity() {
+        var pursuit = new BotCombat.Pursuit();
+        var p = new Vector3d(-5.6, 136, 22.5);
+        var rival = new Vector3d(-5.1, 139, 22.4);
+        for (int t = 0; t < 10; t++) {
+            p.x = t % 2 == 0 ? -5.6 : -5.7;
+            assertFalse(pursuit.stalled(p, rival, t));
+        }
+        assertTrue(pursuit.stalled(p, rival, 10));
+        assertTrue(pursuit.blocked(p, rival, 11));
+        assertFalse(pursuit.blocked(p, new Vector3d(rival).sub(0, 1, 0), 12));
+        assertFalse(pursuit.blocked(p, new Vector3d(rival).add(4, 0, 0), 12));
+        assertFalse(pursuit.blocked(new Vector3d(p).add(8, 0, 0), rival, 12));
+        assertFalse(pursuit.blocked(p, rival, 28));
+    }
+
+    @Test void realProgressAndAttacksKeepAChaseAlive() {
+        var pursuit = new BotCombat.Pursuit();
+        var p = new Vector3d();
+        var rival = new Vector3d(0, 3, 0);
+        for (int t = 0; t < 30; t++) {
+            p.x = 30 - t;
+            assertFalse(pursuit.stalled(p, rival, t));
+        }
+        for (int t = 30; t < 80; t++) {
+            if (t % 8 == 0) pursuit.reset();
+            assertFalse(pursuit.stalled(p, rival, t));
+        }
+        for (int t = 80; t < 100; t++) {
+            assertFalse(pursuit.stalled(p, new Vector3d(0, 2, 0), t));
+        }
     }
 
     @Test void movementAndWeaponChangesOverrideOldObservations() {

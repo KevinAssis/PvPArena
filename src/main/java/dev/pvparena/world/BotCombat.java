@@ -57,6 +57,35 @@ final class BotCombat {
         return scheduled;
     }
 
+    /** Seeing a rival through a shaft does not mean we can reach their floor. */
+    static final class Pursuit {
+        private final BotSearch.Progress progress = new BotSearch.Progress();
+        private final Vector3d blockedAt = new Vector3d();
+        private final Vector3d rivalAt = new Vector3d();
+        private double retryAt;
+
+        void reset() {
+            progress.reset();
+        }
+
+        boolean stalled(Vector3dc position, Vector3dc target, double now) {
+            if (position.distanceSquared(target) <= 2.65 * 2.65) {
+                reset();
+                return false;
+            }
+            if (!progress.stalled(position, target, now)) return false;
+            blockedAt.set(position);
+            rivalAt.set(target);
+            retryAt = now + 18;
+            return true;
+        }
+
+        boolean blocked(Vector3dc position, Vector3dc target, double now) {
+            return now < retryAt && position.distanceSquared(target) > 2.65 * 2.65
+                && blockedAt.distanceSquared(position) < 8 * 8 && rivalAt.distanceSquared(target) < 3 * 3;
+        }
+    }
+
     static final class RetreatProgress {
         private final Vector3d origin = new Vector3d();
         private final Vector3d heading = new Vector3d();

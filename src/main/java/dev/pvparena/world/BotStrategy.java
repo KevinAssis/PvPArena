@@ -106,17 +106,30 @@ final class BotStrategy {
         // Races reward relative proximity even if reaching the center is impossible.
         if (kind != ArenaRace.Kind.RACE && slack < -5 && distance > radius) return Plan.FREE;
         double value = Math.min(1.2, prize * .2) + (decisive ? .8 : 0);
+        // Hold and relay reward early arrival. A landing on the arena island should not
+        // start a mining expedition just because the crystal saved plenty of time.
+        boolean approaching = distance <= Math.max(64, radius + 3);
         return switch (kind) {
             case RACE -> {
                 boolean rush = slack <= (decisive ? 14 : 8);
                 yield new Plan(rush ? 3.1 : .4 + value + Math.max(0, 1 - slack / 40), rush, false, slack);
             }
             case RELAY -> {
-                boolean rush = carrying || distance <= radius + 3 || slack < 10 || decisive;
+                boolean rush = carrying || approaching || slack < 10 || decisive;
                 yield new Plan(rush ? 3.2 : 1.5 + value, rush, false, slack);
             }
-            case HOLD -> new Plan(1.6 + value, slack <= 8 || distance <= radius || decisive, true, slack);
+            case HOLD -> new Plan(1.6 + value, slack <= 8 || approaching || decisive, true, slack);
         };
+    }
+
+    // The route is only considered if the walking plan has already ruled out the objective.
+    static Plan crystalObjective(ArenaRace.Kind kind, double remaining, double speed, double approach,
+                                 int waitSeconds, double onward) {
+        if (kind == ArenaRace.Kind.RACE || speed <= 0) return Plan.FREE;
+        double atStation = remaining - approach / speed;
+        double spare = atStation - waitSeconds - onward / speed;
+        if (atStation <= IslandTransit.RACE_LOCK_SECONDS || spare < 2) return Plan.FREE;
+        return new Plan(3.2, true, kind == ArenaRace.Kind.HOLD, spare);
     }
 
     static Vector3d guardPost(Vector3dc center, double radius, int slot, int members) {
