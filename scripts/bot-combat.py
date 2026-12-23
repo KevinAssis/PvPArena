@@ -53,10 +53,76 @@ def recoveries(lines, match=None):
     return rows
 
 
+BATCH_COLUMNS = ("partida", "bot", "estacao", "plano", "tick_carga", "insumo", "estado",
+                 "produto", "tick_retirada", "ticks_ate_retirada", "tick_fabricacao", "tick_na_mao")
+
+
+def processing(lines, match=None):
+    """Uma linha por carga. Vincula a fabricação ao plano contínuo, sem inferir origem de itens."""
+    rows = []
+    plans = {}
+    pending = {}
+    collected = defaultdict(list)
+    crafted = defaultdict(dict)
+    for event in events(lines):
+        game, bot = event["match"], event["actor"]
+        if (match and game != match) or not re.fullmatch(r"B\d+", bot):
+            continue
+        tick = event.get("tick", "")
+        if not tick.isdecimal():
+            continue
+        key = (game, bot)
+        hand = event.get("hand")
+        for row in crafted[key].pop(hand, ()):
+            row["tick_na_mao"] = tick
+        if event["event"] != "gear":
+            continue
+        action, item = event.get("action"), event.get("item", "")
+        if action in ("plan", "respawn", "defer") or (action == "detour" and item == "workshop"):
+            plan = item if action == "plan" else ""
+            if plans.get(key) != plan:
+                collected.pop(key, None)
+                if key in pending:
+                    pending[key]["linked"] = False
+            plans[key] = plan
+        elif action in ("fuel", "tan_start"):
+            if key in pending:
+                pending[key]["estado"] = "substituída"
+            row = dict.fromkeys(BATCH_COLUMNS, "")
+            row.update(partida=game, bot=bot, plano=plans.get(key, ""), tick_carga=tick,
+                       estado="pendente", estacao="fornalha" if action == "fuel" else "curtume",
+                       insumo=item if action == "fuel" else "", linked=True)
+            pending[key] = row
+            rows.append(row)
+        elif action == "processor_lost":
+            if key in pending:
+                pending.pop(key)["estado"] = "interrompida"
+        elif action in ("smelt", "tan") and key in pending:
+            row = pending[key]
+            if (action == "smelt") != (row["estacao"] == "fornalha") or int(tick) < int(row["tick_carga"]):
+                continue
+            pending.pop(key)
+            row.update(estado="retirada", produto=item, tick_retirada=tick,
+                       ticks_ate_retirada=int(tick) - int(row["tick_carga"]))
+            if row["linked"] and row["plano"]:
+                collected[key].append(row)
+        elif action == "craft" and item and item == plans.get(key):
+            batches = collected.pop(key, [])
+            for row in batches:
+                row["tick_fabricacao"] = tick
+            if item.startswith("Weapon_"):
+                crafted[key][item] = batches
+            plans.pop(key)
+    for row in rows:
+        del row["linked"]
+    return rows
+
+
 def mining(lines, match=None):
     """Conta eventos observados. Uma coleta ou retirada pode conter várias unidades."""
     rows = {}
     counts = defaultdict(lambda: defaultdict(Counter))
+    first_hand = defaultdict(dict)
     for event in events(lines):
         game, bot = event["match"], event["actor"]
         if (match and game != match) or not re.fullmatch(r"B\d+", bot):
@@ -68,7 +134,11 @@ def mining(lines, match=None):
                              tick_primeiro_bloco="", tick_primeira_retirada="", oscilacoes=0,
                              retornos_planejados=0, coletas_peles=0, coletas_tecido=0, retiradas_curtume=0,
                              viagens_estacao=0, rotas_confirmadas=0, tentativas_reuso=0, rotas_evitadas=0,
-                             potes_labirinto=0, coletas_couro_medio=0)
+                             potes_labirinto=0, coletas_couro_medio=0,
+                             tick_primeiro_pote="", tick_primeiro_couro_medio="")
+        hand = event.get("hand", "")
+        if hand.startswith("Weapon_") and "tick" in event:
+            first_hand[key].setdefault(hand, event["tick"])
         if event["event"] != "gear":
             continue
         row = rows[key]
@@ -86,8 +156,12 @@ def mining(lines, match=None):
             counts[key]["destinos_de_retorno"][item] += 1
         elif action == "pot":
             row["potes_labirinto"] += 1
+            if not row["tick_primeiro_pote"]:
+                row["tick_primeiro_pote"] = event.get("tick", "")
         elif action == "pickup" and item == "Ingredient_Leather_Medium":
             row["coletas_couro_medio"] += 1
+            if not row["tick_primeiro_couro_medio"]:
+                row["tick_primeiro_couro_medio"] = event.get("tick", "")
         elif action == "pickup" and item.startswith("Ingredient_Hide_"):
             row["coletas_peles"] += 1
         elif action == "pickup" and item.startswith("Ingredient_Fabric_Scrap_"):
@@ -126,6 +200,7 @@ def mining(lines, match=None):
             if item.startswith(("Armor_", "Weapon_", "Tool_")):
                 counts[key]["fabricados"][item] += 1
     for key, row in rows.items():
+        row["armas_na_mao_por_tick"] = " | ".join(f"{tick} {item}" for item, tick in first_hand[key].items())
         for field in ("blocos_por_tipo", "coletas", "fundicao", "fabricados", "desvios_por_tipo",
                       "destinos_de_retorno", "planos_adiados", "insumos_em_falta"):
             row[field] = " | ".join(f"{n}x {item}" for item, n in sorted(counts[key][field].items()))
@@ -170,15 +245,17 @@ def main():
     modes = parser.add_mutually_exclusive_group()
     modes.add_argument("--retornos", action="store_true", help="Exportar renascimentos em CSV")
     modes.add_argument("--mineracao", action="store_true", help="Exportar mineração e fabricação por bot em CSV")
+    modes.add_argument("--processamento", action="store_true", help="Acompanhar cargas até a fabricação e o uso em CSV")
     args = parser.parse_args()
     read_log = gzip.open if args.log.endswith(".gz") else open
     try:
         with read_log(args.log, "rt", encoding="utf-8", errors="replace") as log:
-            if args.retornos or args.mineracao:
-                rows = recoveries(log, args.match) if args.retornos else mining(log, args.match)
-                if not rows:
+            if args.retornos or args.mineracao or args.processamento:
+                report = processing if args.processamento else (recoveries if args.retornos else mining)
+                rows = report(log, args.match)
+                if not rows and not args.processamento:
                     parser.error("Nenhum registro para esta seleção")
-                writer = csv.DictWriter(sys.stdout, fieldnames=rows[0].keys())
+                writer = csv.DictWriter(sys.stdout, fieldnames=BATCH_COLUMNS if args.processamento else rows[0].keys())
                 writer.writeheader()
                 writer.writerows(rows)
                 return

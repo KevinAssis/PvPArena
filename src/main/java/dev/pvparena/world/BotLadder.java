@@ -30,9 +30,8 @@ final class BotLadder {
         for (var shaft : generator.botShafts(seed, from)) {
             double fromShaft = Math.hypot(from.x() - shaft.x() - .5, from.z() - shaft.z() - .5);
             if (fromShaft > 27) continue;
-            boolean leaving = Math.hypot(goal.x() - shaft.x() - .5, goal.z() - shaft.z() - .5) > 24;
             int fromY = nearestFloor(shaft, from.y());
-            int toY = leaving ? shaft.outside() : nearestFloor(shaft, goal.y());
+            int toY = destinationFloor(shaft, goal);
             if (fromY == toY || Math.abs(from.y() - fromY) > 1.3) continue;
             var entry = landing(world, shaft, fromY, from);
             var exit = landing(world, shaft, toY, goal);
@@ -41,6 +40,15 @@ final class BotLadder {
             if (route.intact(world)) return route;
         }
         return null;
+    }
+
+    static int destinationFloor(IslandWorldGenerator.Shaft shaft, Vector3dc goal) {
+        // Stacked islands can share the same x/z. A ladder ends at its own island.
+        if (goal.y() < shaft.bottom() - 2 || goal.y() > shaft.top() + 3
+            || Math.hypot(goal.x() - shaft.x() - .5, goal.z() - shaft.z() - .5) > 24) {
+            return shaft.outside();
+        }
+        return nearestFloor(shaft, goal.y());
     }
 
     private static int nearestFloor(IslandWorldGenerator.Shaft shaft, double y) {

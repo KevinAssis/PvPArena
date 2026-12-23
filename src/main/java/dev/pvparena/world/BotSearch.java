@@ -21,6 +21,35 @@ final class BotSearch {
     record Detour(String reason, List<Vector3d> steps) {}
     private record Node(Site site, Node parent, int depth) {}
 
+    static boolean candidateOre(int y, int feet, int below) {
+        // A block in the ceiling is a legitimate target from below. From above it
+        // would open a shaft into the next room. Unknown terrain can be revisited.
+        return y >= feet || below != 0;
+    }
+
+    static boolean miningExit(int x, int y, int z, int feet, Predicate<Site> safe) {
+        // Do not dig a second block down through the very ledge we need to climb out.
+        if (y < feet - 1) return false;
+        if (ledge(x, z, feet, x, z, safe)) return true;
+        // The middle of a shallow vein may be one flat step away from the rim.
+        // Never count the block being removed as the ledge for that second step.
+        for (int i = 0; i < 4; i++) {
+            int dx = x + (i == 0 ? 1 : i == 2 ? -1 : 0);
+            int dz = z + (i == 1 ? 1 : i == 3 ? -1 : 0);
+            if (safe.test(new Site(dx, y, dz, SiteKind.PLAIN)) && ledge(dx, dz, feet, x, z, safe)) return true;
+        }
+        return false;
+    }
+
+    private static boolean ledge(int x, int z, int feet, int minedX, int minedZ, Predicate<Site> safe) {
+        for (int i = 0; i < 4; i++) {
+            int dx = x + (i == 0 ? 1 : i == 2 ? -1 : 0);
+            int dz = z + (i == 1 ? 1 : i == 3 ? -1 : 0);
+            if ((dx != minedX || dz != minedZ) && safe.test(new Site(dx, feet, dz, SiteKind.PLAIN))) return true;
+        }
+        return false;
+    }
+
     static double prospectCost(Site site, Vector3dc from, boolean seekMazeLoot) {
         double distance = IslandSpawns.distanceSquared(site, from);
         // Prefer a nearby maze for leather and fabric, but keep looking locally if it is far away.
@@ -33,6 +62,10 @@ final class BotSearch {
         private final Vector3d origin = new Vector3d();
         private double best, since;
         private double last = Double.NEGATIVE_INFINITY;
+
+        void reset() {
+            last = Double.NEGATIVE_INFINITY;
+        }
 
         boolean stalled(Vector3dc position, Vector3dc target, double now) {
             double distance = position.distance(target);

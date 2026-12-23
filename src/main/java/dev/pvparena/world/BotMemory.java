@@ -13,7 +13,9 @@ final class BotMemory {
     enum Kind { CACHE, WEAPON, WOOD, ORE, DANGER, EMPTY }
 
     record Spot(Kind kind, Vector3dc point, int block, double until) {}
-    private record Visit(Vector3dc point, double until, boolean reached) {}
+    private record Visit(Vector3dc point, double until, int failures) {
+        boolean reached() { return failures == 0; }
+    }
     private final List<Visit> visits = new ArrayList<>();
     private final List<Spot> spots = new ArrayList<>();
     private final List<Arena> benches = new ArrayList<>();
@@ -70,30 +72,37 @@ final class BotMemory {
     }
 
     void survey(Vector3dc point, double now, boolean reached) {
-        visits.removeIf(v -> v.until <= now || (reached && !v.reached && nearby(v.point, point, 1)));
+        // Keep a short history of failed approaches after they become eligible again.
+        visits.removeIf(v -> v.reached() ? v.until <= now
+            : v.until + 300 <= now || (reached && nearby(v.point, point, 2.25)));
         // Refresh the original position. Moving it a step at a time would erase the start of a corridor.
         Vector3dc anchor = new Vector3d(point);
+        int failures = reached ? 0 : 1;
         for (int i = visits.size() - 1; i >= 0; i--) {
             var previous = visits.get(i);
-            if (previous.reached == reached && nearby(previous.point, point, 3)) {
+            if (previous.reached() == reached && nearby(previous.point, point, 3)) {
+                if (!reached) {
+                    if (now < previous.until) return;
+                    failures = Math.min(4, previous.failures + 1);
+                }
                 anchor = visits.remove(i).point;
                 break;
             }
         }
         if (visits.size() >= 96) visits.removeFirst();
-        visits.add(new Visit(anchor, now + (reached ? 360 : 35), reached));
+        visits.add(new Visit(anchor, now + (reached ? 360 : 35 * (1 << (failures - 1))), failures));
     }
 
     boolean explored(Vector3dc point, double now) {
         for (var v : visits) {
-            if (v.reached && v.until > now && nearby(point, v.point, 5)) return true;
+            if (v.reached() && v.until > now && nearby(point, v.point, 5)) return true;
         }
         return false;
     }
 
     boolean blocked(Vector3dc point, double now) {
         for (var v : visits) {
-            if (!v.reached && v.until > now && nearby(point, v.point, 4)) return true;
+            if (!v.reached() && v.until > now && nearby(point, v.point, 4)) return true;
         }
         return false;
     }
@@ -101,6 +110,11 @@ final class BotMemory {
     // A previously seen vein can still be useful after changing tools or recipes.
     Spot vein(Vector3dc from, double now, Predicate<Spot> eligible) {
         return vein(from, now, 3, eligible);
+    }
+
+    Spot nearbyVein(Vector3dc from, double now, Predicate<Spot> eligible) {
+        return vein(from, now, 0, spot -> Math.abs(from.y() - spot.point.y()) <= 2
+            && from.distanceSquared(spot.point) <= 18 * 18 && eligible.test(spot));
     }
 
     Spot vein(Vector3dc from, double now, double minimumDistance, Predicate<Spot> eligible) {
@@ -131,6 +145,10 @@ final class BotMemory {
             }
         }
         return best;
+    }
+
+    boolean knowsBench(Arena bench) {
+        return benches.contains(bench);
     }
 
     void rememberBench(Arena bench) {

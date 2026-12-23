@@ -11,12 +11,31 @@ import dev.pvparena.world.IslandWorldGenerator.Site;
 final class BotWorkshopRoutes {
     private record Leg(Site from, Site to, Arena workshop, double until) {}
     private record Failure(Site source, Arena workshop, double until) {}
+    private record Missing(Site site, double until) {}
 
     private final List<Leg> routes = new ArrayList<>();
     private final List<Failure> failures = new ArrayList<>();
+    private final List<Missing> missing = new ArrayList<>();
     private IslandTransit.BotTrip pending;
     private double arrivalDeadline;
     private Leg walking;
+
+    // A map marker is only a candidate. Terrain may have prevented the pad from
+    // generating, and an unloaded section must not erase that observation.
+    boolean sourceAvailable(Site site, int floor, int pad, boolean marked, double now) {
+        if (floor < 0) return marked && !missing(site, now);
+        if (!missing.isEmpty()) missing.removeIf(old -> now >= old.until || old.site.equals(site));
+        if (floor == pad && pad > 0) return true;
+        if (missing.size() >= 24) missing.removeFirst();
+        missing.add(new Missing(site, now + 180));
+        routes.removeIf(leg -> leg.from.equals(site) || leg.to.equals(site));
+        return false;
+    }
+
+    boolean missing(Site site, double now) {
+        for (var entry : missing) if (now < entry.until && entry.site.equals(site)) return true;
+        return false;
+    }
 
     void depart(IslandTransit.BotTrip trip, double now, int waitSeconds) {
         pending = trip;

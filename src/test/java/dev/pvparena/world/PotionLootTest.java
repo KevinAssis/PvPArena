@@ -61,4 +61,15 @@ class PotionLootTest {
         assertEquals(15_000, counts.remove(PotionLoot.MEDIUM_LEATHER), 500);
         for (int count : counts.values()) assertEquals(2_000, count, 200);
     }
+
+    @Test void lateWeaponLootDependsOnEachIngredientInsteadOfTheTotalStock() {
+        var config = loot("{AdvancedMaterialChance:0.12, MediumLeatherChance:0.15}");
+        String cloth = "Ingredient_Fabric_Scrap_Cindercloth";
+        assertTrue(BotEquipment.needsLateWeaponLoot(30, config, id -> id.equals(cloth) ? 0 : 30));
+        assertFalse(BotEquipment.needsLateWeaponLoot(20, config, id -> 0));
+        assertFalse(BotEquipment.needsLateWeaponLoot(40, config, id -> 0));
+        assertFalse(BotEquipment.needsLateWeaponLoot(30, loot("{MediumLeatherChance:0.15}"), id -> 0));
+        assertFalse(BotEquipment.needsLateWeaponLoot(30, config, id -> 3));
+        assertFalse(BotEquipment.needsLateWeaponLoot(35, config, id -> id.endsWith("Shadoweave") ? 0 : 3));
+    }
 }

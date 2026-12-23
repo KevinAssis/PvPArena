@@ -876,12 +876,20 @@ record IslandWorldGenerator(int spacing, double frequency, int minRadius, int ma
         var origin = closestPlot(seed, position);
         var destination = closestPlot(seed, target);
         if (origin == null || destination == null || origin.equals(destination)) return null;
+        if (sharedGround(scatter, seed, origin, position, destination, target)) return null;
+        var next = routeBetween(scatter, seed, connectIslands, origin, destination, closed, 48).first();
+        return next == null ? null : bridgeWaypoint(seed, position, new IslandScatter.Link(origin, next));
+    }
+
+    private static BotRoute routeBetween(IslandScatter scatter, int seed, boolean connectIslands,
+                                         IslandScatter.Spot origin, IslandScatter.Spot destination,
+                                         Set<IslandScatter.Link> closed, int limit) {
         var queue = new java.util.PriorityQueue<>(Comparator.comparingDouble(BotRoute::priority));
         var costs = new java.util.HashMap<IslandScatter.Spot, Double>();
         costs.put(origin, 0.0);
         queue.add(new BotRoute(origin, null, 0, routeDistance(origin, destination)));
         BotRoute closest = queue.peek();
-        for (int visited = 0; visited < 48 && !queue.isEmpty(); visited++) {
+        for (int visited = 0; visited < limit && !queue.isEmpty(); visited++) {
             var route = queue.remove();
             if (route.cost() > costs.get(route.spot())) continue;
             if (routeDistance(route.spot(), destination) < routeDistance(closest.spot(), destination)) closest = route;
@@ -896,9 +904,22 @@ record IslandWorldGenerator(int spacing, double frequency, int minRadius, int ma
                     cost + routeDistance(next, destination)));
             }
         }
-        var next = closest.first();
-        if (next == null) return null;
-        return bridgeWaypoint(seed, position, new IslandScatter.Link(origin, next));
+        return closest;
+    }
+
+    // Estimate only the extra walk forced by the island graph. The endpoints can be close to
+    // the shores, so discount both offsets from the island centers. Never request terrain here.
+    static double bridgeDetour(IslandScatter scatter, int seed, boolean connectIslands, Site station, Vector3dc goal) {
+        if (scatter == null) return 0;
+        var point = new Vector3d(station.x() + .5, station.y(), station.z() + .5);
+        var start = closestPlot(scatter, seed, point);
+        var end = closestPlot(scatter, seed, goal);
+        if (start == null || end == null || start.equals(end)) return 0;
+        var route = routeBetween(scatter, seed, connectIslands, start, end, Set.of(), 12);
+        if (!route.spot().equals(end)) return 0;
+        double offsets = Math.hypot(point.x - start.x() - .5, point.z - start.z() - .5)
+            + Math.hypot(goal.x() - end.x() - .5, goal.z() - end.z() - .5);
+        return Math.max(0, route.cost() - offsets - point.distance(goal) - Math.abs(point.y - goal.y()));
     }
 
     private boolean onBridge(int seed, Vector3dc position, IslandScatter.Link link) {
@@ -939,11 +960,30 @@ record IslandWorldGenerator(int spacing, double frequency, int minRadius, int ma
     }
 
     private IslandScatter.Spot closestPlot(int seed, Vector3dc position) {
+        return closestPlot(scatter, seed, position);
+    }
+
+    static boolean sharedGround(IslandScatter scatter, int seed, IslandScatter.Spot from, Vector3dc position,
+                                IslandScatter.Spot to, Vector3dc goal) {
+        // Both ends can already lie on a single disk in a group of merged islands.
+        return scatter.merged(seed, from, to) && (insidePlot(from, goal) || insidePlot(to, position));
+    }
+
+    private static boolean insidePlot(IslandScatter.Spot plot, Vector3dc position) {
+        return Math.abs(position.y() - plot.y() - 1) <= 3
+            && Math.hypot(position.x() - plot.x() - .5, position.z() - plot.z() - .5) < plot.radius();
+    }
+
+    static IslandScatter.Spot closestPlot(IslandScatter scatter, int seed, Vector3dc position) {
         int x = (int) Math.floor(position.x()), z = (int) Math.floor(position.z());
         return scatter.intersecting(seed, x - 32, z - 32, x + 32, z + 32, 0).stream()
-            .min(Comparator.comparingDouble(spot ->
+            .min(Comparator.comparingDouble((IslandScatter.Spot spot) ->
                 Math.max(0, Math.hypot(position.x() - spot.x(), position.z() - spot.z()) - spot.radius())
-                    + Math.abs(position.y() - (spot.y() + 1)) * 2)).orElse(null);
+                    + Math.abs(position.y() - (spot.y() + 1)) * 2)
+                // The next waypoint is the center of a merged plot. At that center it
+                // must become the origin even if an earlier plot overlaps the same block.
+                .thenComparingDouble(spot -> position.distanceSquared(spot.x() + .5, spot.y() + 1, spot.z() + .5)))
+            .orElse(null);
     }
 
     private static double routeDistance(IslandScatter.Spot a, IslandScatter.Spot b) {
@@ -1230,6 +1270,9 @@ record IslandWorldGenerator(int spacing, double frequency, int minRadius, int ma
             }
             for (int depth = -IslandInterior.FIRST_FLOOR_DEPTH + 1; depth >= interior.shaftBottom(); depth -= IslandInterior.FLOOR_STEP) {
                 if (floor <= 0 && Math.abs(floor - depth) > IslandInterior.FLOOR_STEP + 1) continue;
+                if (Math.abs(floor - depth) <= 1) {
+                    addSideRooms(sites, interior, plot.x(), plot.land().y(), plot.z(), x, depth, z, thickness);
+                }
                 for (int offset : new int[] {-16, -12, -8, -4, 4, 8, 12, 16}) {
                     if (interior.open(offset, depth, 0, thickness))
                         sites.add(new Site(plot.x() + offset, plot.land().y() + depth, plot.z(), SiteKind.INTERIOR));
@@ -1242,6 +1285,24 @@ record IslandWorldGenerator(int spacing, double frequency, int minRadius, int ma
         sites.sort(Comparator.comparing((Site site) -> needPot && !mazeSites.contains(site))
             .thenComparingDouble(site -> BotSearch.prospectCost(site, position, mazeSites.contains(site))));
         return sites;
+    }
+
+    // Follow the four corridors of the current room. The layout describes the floor plan,
+    // never the ore or loot contents. The caller still checks the actual standing position.
+    static void addSideRooms(List<Site> sites, IslandInterior.Layout interior, int cx, int surface, int cz,
+                             int x, int depth, int z, int thickness) {
+        if (!interior.open(x - cx, depth, z - cz, thickness)) return;
+        int step = interior.spacing();
+        int roomX = Math.floorDiv(x - cx + step / 2, step) * step;
+        int roomZ = Math.floorDiv(z - cz + step / 2, step) * step;
+        for (int i = 0; i < 4; i++) {
+            int dx = i == 0 ? step : i == 1 ? -step : 0;
+            int dz = i == 2 ? step : i == 3 ? -step : 0;
+            int nextX = roomX + dx, nextZ = roomZ + dz;
+            if (!interior.open(roomX + dx / 2, depth, roomZ + dz / 2, thickness)
+                || !interior.open(nextX, depth, nextZ, thickness)) continue;
+            sites.add(new Site(cx + nextX, surface + depth, cz + nextZ, SiteKind.INTERIOR));
+        }
     }
 
     List<Site> spawnSites(int seed, double x, double z, int range) {

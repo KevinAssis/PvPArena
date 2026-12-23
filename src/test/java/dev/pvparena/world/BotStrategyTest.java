@@ -17,6 +17,35 @@ import dev.pvparena.state.ArenaRace.Kind;
 
 /** Deterministic decisions, independent of NPC movement, assets and random damage rolls. */
 class BotStrategyTest {
+    @Test void reachableCrystalKeepsDistantObjectivesInPlay() {
+        assertTrue(BotStrategy.objective(Kind.RELAY, -40, 3, false, false, 340, 7) == BotStrategy.Plan.FREE);
+        var relay = BotStrategy.crystalObjective(Kind.RELAY, 80, 3, 30, 3, 60);
+        assertTrue(relay.stayOnCourse());
+        assertFalse(relay.hold());
+        assertEquals(47, relay.spareSeconds());
+        var hold = BotStrategy.crystalObjective(Kind.HOLD, 30, 3, 15, 3, 60);
+        assertTrue(hold.hold());
+        assertTrue(hold.stayOnCourse());
+        assertEquals(2, hold.spareSeconds());
+    }
+
+    @Test void respectsStationLockAndFinalWalkEvenAfterAFastTrip() {
+        assertEquals(BotStrategy.Plan.FREE, BotStrategy.crystalObjective(Kind.HOLD, 22, 3, 30, 1, 0));
+        assertEquals(BotStrategy.Plan.FREE, BotStrategy.crystalObjective(Kind.RELAY, 30, 3, 15, 3, 63));
+        assertEquals(BotStrategy.Plan.FREE, BotStrategy.crystalObjective(Kind.HOLD, 30, 0, 15, 3, 3));
+        assertEquals(BotStrategy.Plan.FREE, BotStrategy.crystalObjective(Kind.RACE, 80, 3, 15, 3, 20));
+    }
+
+    @Test void earlyArrivalMattersForHoldAndRelayWhileRunnersCanPrepare() {
+        for (var mode : new Kind[]{Kind.HOLD, Kind.RELAY}) {
+            var approach = BotStrategy.objective(mode, 80, 3, false, false, 48.45, 7);
+            assertTrue(approach.stayOnCourse());
+            assertTrue(approach.allowsRearm(mode == Kind.RELAY, false));
+            assertFalse(BotStrategy.objective(mode, 80, 3, false, false, 150, 7).stayOnCourse());
+        }
+        assertFalse(BotStrategy.objective(Kind.RACE, 80, 3, false, false, 48.45, 7).stayOnCourse());
+    }
+
     @Test void flankApproachesFromOppositeSidesAndLeavesExistingCrossfireAlone() {
         var ally = new Vector3d(5, 121, 0);
         var enemy = new Vector3d(0, 121, 0);
