@@ -34,6 +34,7 @@ import com.hypixel.hytale.server.core.universe.world.World;
 import com.hypixel.hytale.server.core.universe.world.storage.EntityStore;
 import com.hypixel.hytale.server.core.universe.world.storage.GetChunkFlags;
 
+import dev.pvparena.util.L10n;
 import dev.pvparena.PvPArenaPlugin;
 import dev.pvparena.state.ArenaRace;
 import dev.pvparena.world.IslandWorldGenerator.Site;
@@ -54,12 +55,13 @@ public final class IslandTransit {
     enum Direction { UP, DOWN, AHEAD, ARENA, AUTOMATIC }
 
     public static final class Travel extends AbstractCommand {
-        private final FlagArg up = withFlagArg("subir", "Escolhe uma estação mais alta");
-        private final FlagArg down = withFlagArg("descer", "Escolhe uma estação mais baixa");
-        private final FlagArg forward = withFlagArg("frente", "Escolhe uma estação na direção da mira");
+        private final FlagArg up = withFlagArg("subir", "server.pvp.command.arg.transit.up");
+        private final FlagArg down = withFlagArg("descer", "server.pvp.command.arg.transit.down");
+        private final FlagArg forward = withFlagArg("frente", "server.pvp.command.arg.transit.forward");
 
         public Travel() {
-            super("pvprota", "Viaja entre estações");
+            super("pvprota", "server.pvp.command.pvprota.description");
+            addAliases("pvproute");
             requireNoPermission();
         }
 
@@ -70,22 +72,22 @@ public final class IslandTransit {
             if (ref == null || !ref.isValid()) return CompletableFuture.completedFuture(null);
             int flags = (context.provided(up) ? 1 : 0) + (context.provided(down) ? 1 : 0) + (context.provided(forward) ? 1 : 0);
             if (flags > 1) {
-                context.sendMessage(Message.raw("Escolha apenas --subir, --descer ou --frente."));
+                context.sendMessage(L10n.message("pvp.command.transit.chooseOne"));
                 return CompletableFuture.completedFuture(null);
             }
             var store = ref.getStore();
             var world = store.getExternalData().getWorld();
             Direction direction = context.provided(up) ? Direction.UP : context.provided(down) ? Direction.DOWN
                 : context.provided(forward) ? Direction.AHEAD : Direction.AUTOMATIC;
-            return CompletableFuture.runAsync(() -> begin(ref, store, world, direction, text -> context.sendMessage(Message.raw(text))), world);
+            return CompletableFuture.runAsync(() -> begin(ref, store, world, direction, context::sendMessage), world);
         }
     }
 
-    static void begin(Ref<EntityStore> ref, Store<EntityStore> store, World world, Direction requested, Consumer<String> tell) {
+    static void begin(Ref<EntityStore> ref, Store<EntityStore> store, World world, Direction requested, Consumer<Message> tell) {
         if (!IslandMobility.available(store, ref) || IslandTerrainReset.isRunning(world)) return;
         if (!(world.getChunkStore().getGenerator() instanceof IslandWorldGenerator islands)
             || !islands.mobility().travel().enabled()) {
-            tell.accept("A viagem rápida está desligada neste mundo.");
+            tell.accept(L10n.message("pvp.transit.off"));
             return;
         }
         var state = store.ensureAndGetComponent(ref, PvPArenaPlugin.instance.mobilityState);
@@ -93,13 +95,13 @@ public final class IslandTransit {
         var race = ArenaRace.get(store);
         if (state.travelling || (state.travelAgain != 0 && state.travelAgain - now > 0)
             || recentCombat(state, now) || race.travelLocked(RACE_LOCK_SECONDS)) {
-            tell.accept("Travessia indisponível durante combate, recarga ou nos últimos segundos da corrida.");
+            tell.accept(L10n.message("pvp.transit.unavailable"));
             return;
         }
         var transform = store.getComponent(ref, TransformComponent.getComponentType());
         if (transform == null) return;
         float yaw = Wayfinding.yaw(store, ref, transform);
-        var departure = IslandMobility.departure(world, islands, transform.getPosition(), yaw, tell);
+        var departure = IslandMobility.departure(world, islands, transform.getPosition(), yaw, store.getComponent(ref, PlayerRef.getComponentType()), tell);
         if (departure == null) return;
         var arena = race.activeArena();
         Direction direction = requested == Direction.AUTOMATIC ? (arena == null ? Direction.AHEAD : Direction.ARENA) : requested;
@@ -109,11 +111,11 @@ public final class IslandTransit {
         var stations = islands.stations((int) world.getWorldConfig().getSeed(), departure.x(), departure.z(), settings.range());
         var targets = destinations(stations, departure, aim, arena, direction, settings.range());
         if (targets.isEmpty()) {
-            tell.accept("Nenhuma estação elegível neste sentido. Escolha outra rota.");
+            tell.accept(L10n.message("pvp.transit.noRoute"));
             return;
         }
         state.travelling = true;
-        tell.accept("Travessia em " + settings.waitSeconds() + " s. Permaneça no cristal.");
+        tell.accept(L10n.message("pvp.transit.departing").param("seconds", settings.waitSeconds()));
         new Trip(ref, islands, departure, targets, arena, now, state, true).check(world, store, tell);
     }
 
@@ -224,9 +226,9 @@ public final class IslandTransit {
                 && IslandMobility.present(world, source, islands.mobility().pad());
         }
 
-        void check(World world, Store<EntityStore> store, Consumer<String> tell) {
+        void check(World world, Store<EntityStore> store, Consumer<Message> tell) {
             if (!ready(store, world)) {
-                finish(tell, "Travessia cancelada. Permaneça na estação e fora de combate durante a espera.");
+                finish(tell, L10n.message("pvp.transit.canceled"));
                 return;
             }
             if (System.nanoTime() - started >= TimeUnit.SECONDS.toNanos(islands.mobility().travel().waitSeconds())) {
@@ -238,9 +240,9 @@ public final class IslandTransit {
             });
         }
 
-        void arrive(World world, Store<EntityStore> store, Consumer<String> tell, int index) {
+        void arrive(World world, Store<EntityStore> store, Consumer<Message> tell, int index) {
             if (index >= targets.size()) {
-                finish(tell, "As estações de destino estão bloqueadas ou ainda não existem no terreno atual.");
+                finish(tell, L10n.message("pvp.transit.blocked"));
                 return;
             }
             Site target = targets.get(index);
@@ -252,7 +254,7 @@ public final class IslandTransit {
                         : chunks.getChunkSectionReferenceAtBlockAsync(target.x(), target.y() + 1, target.z(), GetChunkFlags.SET_TICKING));
             landing.copy().orTimeout(8, TimeUnit.SECONDS).whenCompleteAsync((loaded, failure) -> {
                     if (!ready(store, world)) {
-                        finish(tell, "Travessia cancelada antes da chegada.");
+                        finish(tell, L10n.message("pvp.transit.canceledBeforeArrival"));
                         return;
                     }
                     if (failure != null || loaded == null || !IslandMobility.present(world, target, islands.mobility().pad())
@@ -267,11 +269,11 @@ public final class IslandTransit {
                         ? Teleport.createForPlayer(arrival, transform.getRotation())
                         : Teleport.createExact(arrival, transform.getRotation()));
                     if (!player) BotCombatLog.gear(ref, "travel", "station");
-                    finish(tell, "Você chegou a outra estação.");
+                    finish(tell, L10n.message("pvp.transit.arrived"));
                 }, world);
         }
 
-        private void finish(Consumer<String> tell, String message) {
+        private void finish(Consumer<Message> tell, Message message) {
             state.travelling = false;
             if (ref.isValid()) tell.accept(message);
         }

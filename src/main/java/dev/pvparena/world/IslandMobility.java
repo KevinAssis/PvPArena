@@ -31,6 +31,7 @@ import com.hypixel.hytale.server.core.universe.world.World;
 import com.hypixel.hytale.server.core.universe.world.chunk.section.BlockSection;
 import com.hypixel.hytale.server.core.universe.world.storage.EntityStore;
 
+import dev.pvparena.util.L10n;
 import dev.pvparena.world.IslandWorldGenerator.Site;
 import dev.pvparena.world.IslandWorldGenerator.SiteKind;
 import dev.pvparena.PvPArenaPlugin;
@@ -76,7 +77,7 @@ public final class IslandMobility {
         return section != null && section.get(site.x(), floor, site.z()) == pad;
     }
 
-    static Site departure(World world, IslandWorldGenerator islands, Vector3dc position, float yaw, Consumer<String> tell) {
+    static Site departure(World world, IslandWorldGenerator islands, Vector3dc position, float yaw, PlayerRef viewer, Consumer<Message> tell) {
         Site feet = underPlayer(position);
         int seed = (int) world.getWorldConfig().getSeed();
         var stations = islands.stations(seed, feet.x(), feet.z(), 160);
@@ -86,10 +87,11 @@ public final class IslandMobility {
         var nearest = stations.stream()
             .filter(site -> present(world, site, islands.mobility().pad()))
             .min(Comparator.comparingDouble(site -> IslandSpawns.distanceSquared(site, position)));
-        tell.accept(nearest.map(site -> "Use sobre o cristal branco da estação. Estação mais próxima: "
-            + site.x() + " / " + site.y() + " / " + site.z() + " · "
-            + Wayfinding.describe(position, new Vector3d(site.x() + .5, site.y(), site.z() + .5), yaw,
-                "Estação", "Neste ponto")).orElse("Não há estação carregada por perto."));
+        tell.accept(nearest.map(site -> L10n.message("pvp.transit.nearest")
+            .param("x", site.x()).param("y", site.y()).param("z", site.z())
+            .param("direction", Wayfinding.describe(position, new Vector3d(site.x() + .5, site.y(), site.z() + .5), yaw, viewer,
+                L10n.text(viewer, "pvp.transit.station"), L10n.text(viewer, "pvp.transit.stationHere"))))
+            .orElseGet(() -> L10n.message("pvp.transit.noStation")));
         return null;
     }
 
@@ -101,7 +103,8 @@ public final class IslandMobility {
 
     public static final class Launch extends AbstractCommand {
         public Launch() {
-            super("pvpimpulso", "Lança você da estação na direção em que está olhando");
+            super("pvpimpulso", "server.pvp.command.pvpimpulso.description");
+            addAliases("pvplaunch");
             requireNoPermission();
         }
 
@@ -112,28 +115,28 @@ public final class IslandMobility {
             if (ref == null || !ref.isValid()) return CompletableFuture.completedFuture(null);
             var store = ref.getStore();
             var world = store.getExternalData().getWorld();
-            return CompletableFuture.runAsync(() -> launch(ref, store, world, text -> context.sendMessage(Message.raw(text))), world);
+            return CompletableFuture.runAsync(() -> launch(ref, store, world, context::sendMessage), world);
         }
     }
 
-    static void launch(Ref<EntityStore> ref, Store<EntityStore> store, World world, Consumer<String> tell) {
+    static void launch(Ref<EntityStore> ref, Store<EntityStore> store, World world, Consumer<Message> tell) {
         if (!available(store, ref) || IslandTerrainReset.isRunning(world)) return;
         if (!(world.getChunkStore().getGenerator() instanceof IslandWorldGenerator islands) || !islands.mobility().launch()) {
-            tell.accept("O impulso por estação está desligado neste mundo.");
+            tell.accept(L10n.message("pvp.transit.launchOff"));
             return;
         }
         var transform = store.getComponent(ref, TransformComponent.getComponentType());
         if (transform == null) return;
         float yaw = Wayfinding.yaw(store, ref, transform);
-        if (departure(world, islands, transform.getPosition(), yaw, tell) == null) return;
+        if (departure(world, islands, transform.getPosition(), yaw, store.getComponent(ref, PlayerRef.getComponentType()), tell) == null) return;
 
         launchFromStation(ref, store, islands, yaw, tell);
     }
 
     static void launchFromStation(Ref<EntityStore> ref, Store<EntityStore> store, IslandWorldGenerator islands,
-                                  float yaw, Consumer<String> tell) {
+                                  float yaw, Consumer<Message> tell) {
         if (!islands.mobility().launch()) {
-            tell.accept("O impulso por estação está desligado neste mundo.");
+            tell.accept(L10n.message("pvp.transit.launchOff"));
             return;
         }
         var velocity = store.getComponent(ref, Velocity.getComponentType());
@@ -142,14 +145,14 @@ public final class IslandMobility {
         var state = store.ensureAndGetComponent(ref, PvPArenaPlugin.instance.mobilityState);
         long now = System.nanoTime();
         if (state.travelling || (state.launchAgain != 0 && state.launchAgain - now > 0)) {
-            tell.accept("O impulso está indisponível durante a recarga ou enquanto aguarda a viagem.");
+            tell.accept(L10n.message("pvp.transit.launchCooling"));
             return;
         }
         state.launchAgain = now + TimeUnit.SECONDS.toNanos(4);
         var settings = islands.mobility();
         velocity.addInstruction(new Vector3d(-Math.sin(yaw) * settings.forward(), settings.upward(),
             -Math.cos(yaw) * settings.forward()), IMPULSE, ChangeVelocityType.Add);
-        tell.accept("Abra o planador depois de ganhar altura.");
+        tell.accept(L10n.message("pvp.transit.openGlider"));
     }
 
     public static void giveCrystal(Store<EntityStore> store, Ref<EntityStore> ref) {
@@ -161,7 +164,7 @@ public final class IslandMobility {
         var crystal = new ItemStack(CRYSTAL);
         if (hotbar.addItemStack(crystal).succeeded() || inventory.addItemStack(crystal).succeeded()) {
             var player = store.getComponent(ref, PlayerRef.getComponentType());
-            if (player != null) player.sendMessage(Message.raw("Cristal de travessia recebido. Use-o sobre uma estação branca."));
+            if (player != null) player.sendMessage(L10n.message("pvp.transit.crystal"));
         }
     }
 }

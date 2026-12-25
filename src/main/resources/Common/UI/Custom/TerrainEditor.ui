@@ -8,7 +8,7 @@ $C.@PageOverlay {
         Anchor: (Width: 1140, Height: 720);
         Label #Title {
             Anchor: (Top: 15, Left: 26, Height: 33);
-            Text: "Configuração do PvP";
+            Text: %server.pvp.ui.terrainEditor.pvpSettings;
             Style: LabelStyle(FontSize: 24, TextColor: #F2D188, RenderBold: true);
         }
         Group #Tabs {
@@ -28,11 +28,13 @@ $C.@PageOverlay {
             LayoutMode: Left;
             $C.@SmallSecondaryTextButton #Previous {
                 @Anchor = (Width: 85);
-                @Text = "Anterior";
+                @Text = %server.pvp.ui.terrainEditor.previous;
+                Padding: (Horizontal: 4);
             }
             $C.@SmallSecondaryTextButton #Next {
                 @Anchor = (Width: 85, Left: 4);
-                @Text = "Próximo";
+                @Text = %server.pvp.ui.terrainEditor.next;
+                Padding: (Horizontal: 4);
             }
             Label #Index {
                 Anchor: (Width: 134, Left: 12);
@@ -40,19 +42,19 @@ $C.@PageOverlay {
             }
             $C.@SmallSecondaryTextButton #Add {
                 @Anchor = (Width: 102);
-                @Text = "Adicionar";
+                @Text = %server.pvp.ui.terrainEditor.add;
             }
             $C.@SmallSecondaryTextButton #Remove {
                 @Anchor = (Width: 102, Left: 4);
-                @Text = "Remover";
+                @Text = %server.pvp.ui.terrainEditor.remove;
             }
             $C.@TextField #Search {
                 Anchor: (Width: 252, Height: 28, Left: 12);
-                PlaceholderText: "Filtrar IDs por nome";
+                PlaceholderText: %server.pvp.ui.terrainEditor.filterIdsByName;
             }
             $C.@SmallSecondaryTextButton #Filter {
                 @Anchor = (Width: 90, Left: 5);
-                @Text = "Filtrar";
+                @Text = %server.pvp.ui.terrainEditor.filter;
             }
         }
         Group #Fields {
@@ -68,30 +70,30 @@ $C.@PageOverlay {
             LayoutMode: Left;
             Label {
                 Anchor: (Width: 78);
-                Text: "Perfil";
+                Text: %server.pvp.ui.terrainEditor.profile;
                 Style: @EditorLabel;
             }
             $C.@TextField #ProfileName {
                 Anchor: (Width: 218, Height: 28);
-                PlaceholderText: "Nome do perfil";
+                PlaceholderText: %server.pvp.ui.terrainEditor.profileName;
                 MaxLength: 32;
             }
             $C.@SmallSecondaryTextButton #Export {
                 @Anchor = (Width: 145, Left: 7);
-                @Text = "Exportar JSON";
+                @Text = %server.pvp.ui.terrainEditor.exportJson;
             }
             $C.@SmallSecondaryTextButton #Import {
                 @Anchor = (Width: 145, Left: 7);
-                @Text = "Importar JSON";
+                @Text = %server.pvp.ui.terrainEditor.importJson;
             }
             $C.@SmallSecondaryTextButton #Overwrite {
                 @Anchor = (Width: 170, Left: 7);
-                @Text = "Sobrescrever";
+                @Text = %server.pvp.ui.terrainEditor.overwrite;
                 Visible: false;
             }
             $C.@SmallSecondaryTextButton #CancelOverwrite {
                 @Anchor = (Width: 100, Left: 7);
-                @Text = "Cancelar";
+                @Text = %server.pvp.ui.terrainEditor.cancel;
                 Visible: false;
             }
         }
@@ -100,15 +102,15 @@ $C.@PageOverlay {
             LayoutMode: Left;
             $C.@SmallSecondaryTextButton #Save {
                 @Anchor = (Width: 170);
-                @Text = "Salvar alterações";
+                @Text = %server.pvp.ui.terrainEditor.saveChanges;
             }
             $C.@SmallSecondaryTextButton #Preview {
                 @Anchor = (Width: 150, Left: 8);
-                @Text = "Prévia da seed";
+                @Text = %server.pvp.ui.terrainEditor.seedPreview;
             }
             $C.@SmallTertiaryTextButton #Back {
                 @Anchor = (Width: 110, Left: 8);
-                @Text = "Voltar";
+                @Text = %server.pvp.ui.terrainEditor.back;
             }
         }
     }

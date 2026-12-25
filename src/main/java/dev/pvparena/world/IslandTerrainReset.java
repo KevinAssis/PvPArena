@@ -29,6 +29,7 @@ import com.hypixel.hytale.server.core.universe.world.worldgen.IWorldGen;
 import com.hypixel.hytale.server.core.universe.world.worldmap.WorldMapLoadException;
 import com.hypixel.hytale.server.core.universe.world.worldgen.WorldGenLoadException;
 
+import dev.pvparena.util.L10n;
 import dev.pvparena.PvPArenaPlugin;
 import dev.pvparena.state.ArenaRace;
 import dev.pvparena.state.GameManager;
@@ -69,11 +70,11 @@ public final class IslandTerrainReset {
     public static void start(World world, boolean startMatch) {
         if (!supports(world) || IslandSpawns.isStarting(world) || GameManager.getConfig(world.getEntityStore().getStore()).iniciado()
             || !RESETTING.add(world)) {
-            world.sendMessage(Message.raw("O terreno só pode ser regerado nas ilhas, entre partidas e sem outro reset em curso."));
+            world.sendMessage(L10n.message("pvp.world.whenAllowed"));
             return;
         }
 
-        world.sendMessage(Message.raw("Preparando a chegada. O restante do terreno será gerado conforme for explorado."));
+        world.sendMessage(L10n.message("pvp.world.preparing"));
         CompletableFuture.supplyAsync(() -> {
             try {
                 return TerrainSettings.provider(TerrainSettings.read(world));
@@ -88,10 +89,11 @@ public final class IslandTerrainReset {
                         world.getName(), failureReason(failure));
                 }
                 if (world.isAlive()) {
-                    world.sendMessage(Message.raw(failure == null
-                        ? "Área inicial preparada. " + result.discarded() + " chunks antigos descartados."
-                        : "Não foi possível regerar o terreno: " + failureReason(failure)
-                            + (needsReset(world) ? ". Refaça a regeneração antes de iniciar." : ".")));
+                    world.sendMessage(failure == null
+                        ? L10n.message("pvp.world.resetComplete").param("chunks", result.discarded())
+                        : L10n.message(needsReset(world)
+                            ? "pvp.world.resetRetry"
+                            : "pvp.world.resetFailed"));
                     if (failure == null && startMatch) {
                         GameManager.startAfterReset(world, world.getEntityStore().getStore(), result.spawn().getPosition());
                     }

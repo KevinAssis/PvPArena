@@ -17,6 +17,7 @@ import com.hypixel.hytale.server.core.ui.builder.UIEventBuilder;
 import com.hypixel.hytale.server.core.universe.PlayerRef;
 import com.hypixel.hytale.server.core.universe.world.storage.EntityStore;
 
+import dev.pvparena.util.L10n;
 import dev.pvparena.state.CombatEffects;
 import dev.pvparena.state.GameManager;
 
@@ -82,16 +83,16 @@ final class EffectDetailsPage extends InteractiveCustomUIPage<MenuPvP.PageData> 
         var applied = breakdown.applied();
 
         cmd.set("#SelectedPlayer.Text", player.getUsername() + "   " + (selected + 1) + "/" + players.size());
-        cmd.set("#Mode.Text", config.effectsByScore() ? "Por pontuação total" : "Por abates e mortes");
+        cmd.set("#Mode.Text", config.effectsByScore() ? L10n.text(playerRef, "pvp.ui.effectDetails.byScore") : L10n.text(playerRef, "pvp.ui.effectDetails.byEvents"));
         cmd.set("#Events.Visible", !config.effectsByScore());
         cmd.set("#Points.Visible", config.effectsByScore());
         if (config.effectsByScore()) {
-            renderSource(cmd, "#Points", "Total no placar · " + GameManager.formatScore(breakdown.points()) + " pontos",
+            renderSource(cmd, "#Points", L10n.text(playerRef, "pvp.ui.effectDetails.score", GameManager.formatScore(breakdown.points())),
                 breakdown.score(), config.scoreHealthPercent(), config.scoreDamagePercent());
         } else {
-            renderSource(cmd, "#Kills", "Taxa de abate · " + breakdown.killEvents() + " eventos", breakdown.kills(),
+            renderSource(cmd, "#Kills", L10n.text(playerRef, "pvp.ui.effectDetails.kills", breakdown.killEvents()), breakdown.kills(),
                 config.killHealthPercent(), config.killDamagePercent());
-            renderSource(cmd, "#Deaths", "Taxa de morte · " + breakdown.deathEvents() + " eventos", breakdown.deaths(),
+            renderSource(cmd, "#Deaths", L10n.text(playerRef, "pvp.ui.effectDetails.deaths", breakdown.deathEvents()), breakdown.deaths(),
                 config.deathHealthPercent(), config.deathDamagePercent());
         }
         cmd.set("#FinalHealth.Text", percent(applied.healthPercent()));

@@ -27,6 +27,7 @@ import com.hypixel.hytale.server.core.universe.PlayerRef;
 import com.hypixel.hytale.server.core.universe.world.World;
 import com.hypixel.hytale.server.core.universe.world.storage.EntityStore;
 
+import dev.pvparena.util.L10n;
 import dev.pvparena.PvPArenaPlugin;
 import dev.pvparena.persistencia.Pontuacao;
 import dev.pvparena.persistencia.PvPConfig;
@@ -48,9 +49,17 @@ public final class ArenaRace implements Resource<EntityStore> {
         .build();
 
     public enum Kind {
-        RACE("Corrida"), HOLD("Domínio"), RELAY("Artefato");
-        final String label;
-        Kind(String label) { this.label = label; }
+        RACE("pvp.arena.race"), HOLD("pvp.arena.hold"), RELAY("pvp.arena.artifact");
+        final String titleKey;
+        Kind(String titleKey) { this.titleKey = titleKey; }
+        String title(PlayerRef player) { return L10n.text(player, titleKey); }
+        private String legacyTitle() {
+            return switch (this) {
+                case RACE -> "Corrida";
+                case HOLD -> "Domínio";
+                case RELAY -> "Artefato";
+            };
+        }
         static Kind parse(String value) {
             return switch (value) {
                 case "HOLD" -> HOLD;
@@ -138,13 +147,12 @@ public final class ArenaRace implements Resource<EntityStore> {
         return seekingArtifact(player) ? relayPickup() : center();
     }
 
-    public String guideLabel(UUID player) {
-        var state = progress.get(player);
+    public String guideLabel(PlayerRef player) {
+        var state = progress.get(player.getUuid());
         return switch (kind) {
             case RACE -> "";
-            case HOLD -> "Domínio: " + (state == null ? 0 : (int) state.seconds) + " s · ";
-            case RELAY -> (state != null && state.carrying ? "Entregar (" : "Buscar (")
-                + (state == null ? 0 : state.deliveries) + ") · ";
+            case HOLD -> L10n.text(player, "pvp.arena.controlTime", state == null ? 0 : (int) state.seconds) + " · ";
+            case RELAY -> L10n.text(player, state != null && state.carrying ? "pvp.arena.deliver" : "pvp.arena.collect", state == null ? 0 : state.deliveries) + " · ";
         };
     }
 
@@ -158,16 +166,20 @@ public final class ArenaRace implements Resource<EntityStore> {
         return distanceSquared(current, transform.getPosition());
     }
 
-    public String label() {
-        if (current == null) {
-            return waitingWithin == 0 ? "" : "Aguardando arena a até " + waitingWithin + " bl da média";
-        }
-        return timedLabel(kind.label, current.x(), current.y(), current.z());
+    public boolean hasHudStatus() {
+        return current != null || waitingWithin > 0;
     }
 
-    public String hudLabel(UUID player, Vector3dc target) {
-        if (current == null || kind != Kind.RELAY) return label();
-        return timedLabel(seekingArtifact(player) ? "Artefato" : "Arena", target);
+    private String label(PlayerRef player) {
+        if (current == null) {
+            return waitingWithin == 0 ? "" : L10n.text(player, "pvp.arena.waiting", waitingWithin);
+        }
+        return timedLabel(kind.title(player), current.x(), current.y(), current.z());
+    }
+
+    public String hudLabel(PlayerRef player, Vector3dc target) {
+        if (current == null || kind != Kind.RELAY) return label(player);
+        return timedLabel(L10n.text(player, seekingArtifact(player.getUuid()) ? "pvp.arena.artifact" : "pvp.arena.arena"), target);
     }
 
     private String timedLabel(String name, Vector3dc target) {
@@ -221,14 +233,15 @@ public final class ArenaRace implements Resource<EntityStore> {
         remaining = Math.max(1, config.raceSeconds());
         refreshIn = 1;
         guideIn = GUIDE_INTERVAL;
-        String instruction = switch (kind) {
-            case RACE -> "Aproxime-se do centro.";
-            case HOLD -> "Acumule tempo na arena sem adversários dentro dela.";
-            case RELAY -> "Siga o placar até o artefato e depois entregue-o no centro da arena. Meta: "
-                + config.extras().relayStages() + ".";
-        };
-        String announcement = kind == Kind.RELAY ? timedLabel(kind.label, relayPickup()) : label();
-        world.sendMessage(Message.raw(announcement + " · " + instruction));
+        for (PlayerRef viewer : world.getPlayerRefs()) {
+            String instruction = switch (kind) {
+                case RACE -> L10n.text(viewer, "pvp.arena.raceInstruction");
+                case HOLD -> L10n.text(viewer, "pvp.arena.holdInstruction");
+                case RELAY -> L10n.text(viewer, "pvp.arena.relayInstruction", config.extras().relayStages());
+            };
+            String announcement = kind == Kind.RELAY ? timedLabel(kind.title(viewer), relayPickup()) : label(viewer);
+            viewer.sendMessage(Message.raw(announcement + " · " + instruction));
+        }
         Hud.refresh(world);
         return true;
     }
@@ -306,7 +319,7 @@ public final class ArenaRace implements Resource<EntityStore> {
                     if (placement.front()) effectsScore.effectKills(effectsScore.effectKills() + 1);
                     if (placement.back()) effectsScore.effectDeaths(effectsScore.effectDeaths() + 1);
                     GameManager.applyEffects(participant.ref(), store, config);
-                    participant.tell("Corrida concluída. Posição " + (placement.rank() + 1) + " · +" + placement.points() + " pontos.");
+                    participant.tell(L10n.message("pvp.arena.raceResult").param("place", placement.rank() + 1).param("points", placement.points()));
                 }
             }
         }
@@ -383,17 +396,25 @@ public final class ArenaRace implements Resource<EntityStore> {
             if (side.value() < best) continue;
             var competitor = side.representative();
             var score = competitor.score(store, config, true);
-            GameManager.awardBonus(score, config, "Objetivo de arena · " + kind.label + teamLabel(side.team()), config.extras().objectivePoints());
+            GameManager.awardBonus(score, config, "Objetivo de arena · " + kind.legacyTitle() + teamLabel(side.team()), config.extras().objectivePoints());
             if (competitor.present()) GameManager.applyEffects(competitor.ref(), store, config);
-            String award = "Objetivo concluído · " + kind.label + teamLabel(side.team()) + " · +"
-                + GameManager.formatScore(config.extras().objectivePoints()) + " pontos.";
             if (side.team() == 0) {
-                competitor.tell(award);
+                tellObjectiveResult(competitor, 0, config.extras().objectivePoints());
             } else {
                 var teams = MatchTeams.get(store);
-                for (var member : competitors) if (teams.team(member.id()) == side.team()) member.tell(award);
+                for (var member : competitors) {
+                    if (teams.team(member.id()) == side.team()) tellObjectiveResult(member, side.team(), config.extras().objectivePoints());
+                }
             }
         }
+    }
+
+    private void tellObjectiveResult(Competitor competitor, int team, double points) {
+        PlayerRef viewer = competitor.player();
+        if (viewer == null) return;
+        String teamName = team == 0 ? "" : " · " + L10n.text(viewer, "pvp.team.title", team);
+        viewer.sendMessage(Message.raw(L10n.text(viewer, "pvp.arena.objectiveResult",
+            kind.title(viewer), teamName, GameManager.formatScore(points))));
     }
 
     private List<ArenaSide> objectiveSides(List<Competitor> competitors, Store<EntityStore> store, PvPConfig config) {

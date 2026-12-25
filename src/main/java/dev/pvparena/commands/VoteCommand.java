@@ -11,19 +11,21 @@ import com.hypixel.hytale.server.core.command.system.CommandContext;
 import com.hypixel.hytale.server.core.universe.PlayerRef;
 import com.hypixel.hytale.server.core.universe.world.storage.EntityStore;
 
+import dev.pvparena.util.L10n;
 import dev.pvparena.state.GameManager;
 
 public final class VoteCommand extends AbstractCommand {
 
     public VoteCommand() {
-        super("pvpvotar", "Vota para encerrar a partida de PvP");
+        super("pvpvotar", "server.pvp.command.pvpvotar.description");
+        addAliases("pvpvote");
         requireNoPermission();
     }
 
     @Override
     protected CompletableFuture<Void> execute(@Nonnull CommandContext context) {
         if (!context.isPlayer()) {
-            context.sendMessage(Message.raw("Use /pvpvotar no chat do jogo para registrar seu voto."));
+            context.sendMessage(L10n.message("pvp.command.vote.playerOnly"));
             return CompletableFuture.completedFuture(null);
         }
         Ref<EntityStore> ref = context.senderAsPlayerRef();
@@ -35,7 +37,7 @@ public final class VoteCommand extends AbstractCommand {
             if (!ref.isValid()) return;
             var config = GameManager.getConfig(store);
             if (config == null || !config.iniciado()) {
-                context.sendMessage(Message.raw("Não há partida em andamento neste mundo."));
+                context.sendMessage(L10n.message("pvp.command.vote.noMatch"));
                 return;
             }
             PlayerRef player = store.getComponent(ref, PlayerRef.getComponentType());

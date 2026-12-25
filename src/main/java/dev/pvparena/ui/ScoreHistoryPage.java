@@ -19,6 +19,7 @@ import com.hypixel.hytale.server.core.ui.builder.UIEventBuilder;
 import com.hypixel.hytale.server.core.universe.PlayerRef;
 import com.hypixel.hytale.server.core.universe.world.storage.EntityStore;
 
+import dev.pvparena.util.L10n;
 import dev.pvparena.persistencia.ScoreEvent;
 import dev.pvparena.state.GameManager;
 import dev.pvparena.state.MatchHistory;
@@ -60,9 +61,9 @@ public final class ScoreHistoryPage extends InteractiveCustomUIPage<ScoreHistory
         int pages = Math.max(1, Math.ceilDiv(score == null ? 0 : score.eventCount(), PER_PAGE));
         page = Math.clamp(page, 0, pages - 1);
         List<ScoreEvent> events = score == null ? List.of() : score.recentEvents(page * PER_PAGE, PER_PAGE);
-        cmd.set("#Summary.Text", "Total " + GameManager.formatScore(GameManager.totalScore(score, config))
-            + "  ·  " + GameManager.VictoryMode.of(config).label()
-            + (config.subtractDeaths() ? "  ·  com desconto por morte" : ""));
+        cmd.set("#Summary.Text", L10n.text(playerRef, "pvp.ui.scoreHistory.summary", GameManager.formatScore(GameManager.totalScore(score, config)))
+            + "  ·  " + GameManager.VictoryMode.of(config).label(playerRef)
+            + (config.subtractDeaths() ? "  ·  " + L10n.text(playerRef, "pvp.ui.scoreHistory.deathPenalty") : ""));
         cmd.set("#Index.Text", (page + 1) + "/" + pages);
         cmd.set("#First.Visible", page > 0);
         cmd.set("#Last.Visible", page + 1 < pages);
@@ -74,7 +75,7 @@ public final class ScoreHistoryPage extends InteractiveCustomUIPage<ScoreHistory
             cmd.appendInline("#Rows", "Label { Anchor: (Height: 25); Style: (FontSize: 15, TextColor: #E3EBF7); }");
             double points = event.points();
             String delta = (points > 0 ? "+" : "") + GameManager.formatScore(points);
-            cmd.set("#Rows[" + i + "].Text", delta + "  ·  " + event.description());
+            cmd.set("#Rows[" + i + "].Text", delta + "  ·  " + event.displayDescription(playerRef));
         }
         for (String button : List.of("PrevPlayer", "NextPlayer", "Mine", "First", "Previous", "Next", "Last", "Close")) {
             evt.addEventBinding(CustomUIEventBindingType.Activating, "#" + button, EventData.of("Action", button));

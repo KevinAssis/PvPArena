@@ -20,6 +20,7 @@ import com.hypixel.hytale.server.core.universe.PlayerRef;
 import com.hypixel.hytale.server.core.universe.world.World;
 import com.hypixel.hytale.server.core.universe.world.storage.EntityStore;
 
+import dev.pvparena.util.L10n;
 import dev.pvparena.state.ArenaRace;
 import dev.pvparena.state.GameManager;
 import dev.pvparena.state.GameManager.ScoreEntry;
@@ -43,14 +44,17 @@ public class Hud extends CustomUIHud {
     private static final String LAYER = "dev.killnerdado.Hud";
     private static final Map<UUID, Hud> INSTANCES = new ConcurrentHashMap<>();
 
-    private record Row(String name, String total, String health, String damage) {
+    private record Row(String name, int team, String total, String health, String damage) {
         static Row of(ScoreEntry score) {
-            return new Row(score.username(), GameManager.formatScore(score.score()),
+            return new Row(score.username(), score.teamNumber(), GameManager.formatScore(score.score()),
                 percent(score.effects().healthPercent()), percent(score.effects().damagePercent()));
         }
 
         void write(UICommandBuilder builder, String row, Row previous) {
-            if (previous == null || !name.equals(previous.name)) builder.set(row + " #PlayerName.Text", name);
+            if (previous == null || team != previous.team || !name.equals(previous.name)) {
+                if (team == 0) builder.set(row + " #PlayerName.Text", name);
+                else builder.set(row + " #PlayerName.Text", L10n.message("pvp.team.name").param("number", team));
+            }
             if (previous == null || !total.equals(previous.total)) builder.set(row + " #PlayerTotal.Text", total);
             if (previous == null || !health.equals(previous.health)) builder.set(row + " #PlayerHealth.Text", health);
             if (previous == null || !damage.equals(previous.damage)) builder.set(row + " #PlayerDamage.Text", damage);
@@ -87,9 +91,8 @@ public class Hud extends CustomUIHud {
         panel.setTop(Value.of(150));
         panel.setRight(Value.of(20));
         ArenaRace arena = ArenaRace.get(store);
-        String race = arena.label();
         var center = arena.center();
-        int raceHeight = race.isEmpty() ? 0 : 22;
+        int raceHeight = arena.hasHudStatus() ? 22 : 0;
         int guideHeight = center == null ? 0 : 22;
         panel.setWidth(Value.of(336));
         panel.setHeight(Value.of(70 + Math.min(rows.size(), MAX_HUD_ROWS) * 22 + raceHeight + guideHeight));
@@ -139,15 +142,15 @@ public class Hud extends CustomUIHud {
             if (hud == null || ref == null || !ref.isValid() || ref.getStore() != store) continue;
 
             Vector3dc target = race.guideTarget(id);
-            String status = race.hudLabel(id, target);
+            String status = race.hudLabel(player, target);
             String guide = "";
             if (target != null) {
                 var transform = store.getComponent(ref, TransformComponent.getComponentType());
                 if (transform != null) {
                     boolean artifact = race.seekingArtifact(id);
-                    guide = race.guideLabel(id) + Wayfinding.describe(transform.getPosition(), target,
-                        Wayfinding.yaw(store, ref, transform), artifact ? "Artefato" : "Arena",
-                        artifact ? "Ponto de coleta" : "Centro da arena");
+                    guide = race.guideLabel(player) + Wayfinding.describe(transform.getPosition(), target,
+                        Wayfinding.yaw(store, ref, transform), player, L10n.text(player, artifact ? "pvp.arena.artifact" : "pvp.arena.arena"),
+                        L10n.text(player, artifact ? "pvp.arena.pickupPoint" : "pvp.arena.center"));
                 }
             }
             if (status.equals(hud.raceStatus) && guide.equals(hud.arenaGuide)) continue;

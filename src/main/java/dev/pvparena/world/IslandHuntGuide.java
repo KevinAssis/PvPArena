@@ -32,6 +32,7 @@ import com.hypixel.hytale.server.core.universe.PlayerRef;
 import com.hypixel.hytale.server.core.universe.world.storage.EntityStore;
 import com.hypixel.hytale.server.npc.components.NPCComponent;
 
+import dev.pvparena.util.L10n;
 import dev.pvparena.state.CombatEffects;
 import dev.pvparena.state.GameManager;
 import dev.pvparena.world.IslandCreatures.Creature;
@@ -39,10 +40,11 @@ import dev.pvparena.world.IslandCreatures.Creature;
 public final class IslandHuntGuide extends AbstractCommand {
     private static final int HABITAT_RANGE = 192;
     private static final Pattern ACCENTS = Pattern.compile("\\p{M}");
-    private final RequiredArg<String> target = withRequiredArg("criatura", "Nome ou ID da criatura", ArgTypes.GREEDY_STRING);
+    private final RequiredArg<String> target = withRequiredArg("criatura", "server.pvp.command.arg.huntTarget", ArgTypes.GREEDY_STRING);
 
     public IslandHuntGuide() {
-        super("pvpcaca", "Consulta saque, vida, valor de abate e habitat de uma criatura");
+        super("pvpcaca", "server.pvp.command.pvpcaca.description");
+        addAliases("pvphunt");
         requireNoPermission();
     }
 
@@ -59,7 +61,7 @@ public final class IslandHuntGuide extends AbstractCommand {
         if (!ref.isValid() || ref.getStore() != store) return;
         var world = store.getExternalData().getWorld();
         if (!(world.getChunkStore().getGenerator() instanceof IslandWorldGenerator islands)) {
-            context.sendMessage(Message.raw("O guia de caça descreve apenas as ilhas PvP."));
+            context.sendMessage(L10n.message("pvp.command.hunt.worldOnly"));
             return;
         }
         var viewer = store.getComponent(ref, PlayerRef.getComponentType());
@@ -73,9 +75,9 @@ public final class IslandHuntGuide extends AbstractCommand {
             var matches = catalog.stream().filter(c -> normalized(c.id()).contains(query)
                 || normalized(translatedName(c, viewer.getLanguage())).contains(query)).toList();
             if (matches.size() != 1) {
-                context.sendMessage(Message.raw(matches.isEmpty() ? "Nenhuma criatura encontrada."
-                    : "Use /pvpcaca com um destes IDs: " + String.join(", ", matches.stream().map(Creature::id).limit(12).toList())
-                        + (matches.size() > 12 ? " … Refine a busca para ver outras." : "")));
+                context.sendMessage(Message.raw(matches.isEmpty() ? L10n.text(viewer, "pvp.command.hunt.noCreature")
+                    : L10n.text(viewer, "pvp.command.hunt.matches", String.join(", ", matches.stream().map(Creature::id).limit(12).toList()))
+                        + (matches.size() > 12 ? " … " + L10n.text(viewer, "pvp.command.hunt.refine") : "")));
                 return;
             }
             creature = matches.getFirst();
@@ -83,17 +85,17 @@ public final class IslandHuntGuide extends AbstractCommand {
 
         var config = GameManager.getConfig(store);
         var effects = CombatEffects.of(GameManager.getScore(ref, store, config), config);
-        String points = !config.countNonPlayerKills() || creature.hp() <= 0 ? "sem pontos de abate pelas regras atuais"
-            : GameManager.formatScore(effects.creaturePoints(creature.hp(), config.creaturePointsHp())) + " ponto(s) estimado(s) por abate"
-                + (GameManager.VictoryMode.of(config) == GameManager.VictoryMode.RACE ? " · vitória definida pela corrida" : "");
+        String points = !config.countNonPlayerKills() || creature.hp() <= 0 ? L10n.text(viewer, "pvp.command.hunt.noPoints")
+            : L10n.text(viewer, "pvp.command.hunt.killValue", GameManager.formatScore(effects.creaturePoints(creature.hp(), config.creaturePointsHp())))
+                + (GameManager.VictoryMode.of(config) == GameManager.VictoryMode.RACE ? " · " + L10n.text(viewer, "pvp.command.hunt.raceVictory") : "");
         context.sendMessage(Message.raw(translatedName(creature, viewer.getLanguage()) + " · " + creature.id()
-            + " · " + (creature.hp() > 0 ? creature.hp() + " HP base" : "HP base indisponível") + " · " + points));
+            + " · " + (creature.hp() > 0 ? L10n.text(viewer, "pvp.command.hunt.hp", creature.hp()) : L10n.text(viewer, "pvp.command.hunt.noHealth")) + " · " + points));
 
         var drops = drops(creature);
         if (drops.isEmpty()) {
-            context.sendMessage(Message.raw("Nenhum saque registrado nas tabelas do papel desta criatura."));
+            context.sendMessage(L10n.message("pvp.command.hunt.noDrops"));
         } else {
-            var listing = Message.raw("Saques possíveis: ");
+            var listing = L10n.message("pvp.command.hunt.drops").insert(" ");
             for (int i = 0; i < Math.min(drops.size(), 12); i++) {
                 if (i > 0) listing.insert(", ");
                 var item = Item.getAssetMap().getAsset(drops.get(i));
@@ -106,10 +108,9 @@ public final class IslandHuntGuide extends AbstractCommand {
         var position = transform.getPosition();
         var sighting = nearbyCreature(store, position, creature.id());
         if (sighting != null) context.sendMessage(Message.raw(
-            "Vista perto de " + approximate(sighting.x(), 32) + " / " + approximate(sighting.y(), 8) + " / "
-                + approximate(sighting.z(), 32) + " · coordenadas aproximadas, a criatura pode se mover."));
+            L10n.text(viewer, "pvp.command.hunt.sighting", approximate(sighting.x(), 32), approximate(sighting.y(), 8), approximate(sighting.z(), 32))));
         if (!creature.eligible() || config.creatureDistance() == 0) {
-            context.sendMessage(Message.raw("A criatura está fora do sorteio de fauna terrestre deste mundo."));
+            context.sendMessage(L10n.message("pvp.command.hunt.excluded"));
             return;
         }
         int seed = (int) world.getWorldConfig().getSeed();
@@ -127,18 +128,17 @@ public final class IslandHuntGuide extends AbstractCommand {
             .filter(site -> IslandSpawns.safe(world, site))
             .min(Comparator.comparingDouble(site -> IslandSpawns.distanceSquared(site, position)));
         var regions = new ArrayList<String>();
-        if (fauna.regionSize() == 0) regions.add("terras secas das ilhas");
+        if (fauna.regionSize() == 0) regions.add(L10n.text(viewer, "pvp.command.hunt.habitatLand"));
         else {
-            if (fauna.hostileChance() < 1 && fauna.calm().contains(id)) regions.add("regiões tranquilas");
-            if (fauna.hostileChance() > 0 && fauna.hostile().contains(id)) regions.add("regiões hostis");
+            if (fauna.hostileChance() < 1 && fauna.calm().contains(id)) regions.add(L10n.text(viewer, "pvp.command.hunt.habitatCalm"));
+            if (fauna.hostileChance() > 0 && fauna.hostile().contains(id)) regions.add(L10n.text(viewer, "pvp.command.hunt.habitatHostile"));
         }
         if (regions.isEmpty()) {
-            context.sendMessage(Message.raw("A fauna regional está ativa e esta criatura está fora das listas configuradas."));
+            context.sendMessage(L10n.message("pvp.command.hunt.excludedRegions"));
             return;
         }
-        context.sendMessage(Message.raw("Habitat: " + String.join(" e ", regions)
-            + habitat.map(site -> " · ponto elegível mais próximo: " + site.x() + " / " + site.y() + " / " + site.z()
-                + " · o aparecimento é aleatório.").orElse(" · nenhum ponto elegível carregado no entorno.")));
+        context.sendMessage(Message.raw(L10n.text(viewer, "pvp.command.hunt.habitat", String.join(" " + L10n.text(viewer, "pvp.command.hunt.and") + " ", regions))
+            + habitat.map(site -> " · " + L10n.text(viewer, "pvp.command.hunt.site", site.x(), site.y(), site.z())).orElse(" · " + L10n.text(viewer, "pvp.command.hunt.noHabitat"))));
     }
 
     private static Vector3d nearbyCreature(Store<EntityStore> store, Vector3d position, String id) {

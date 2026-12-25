@@ -12,6 +12,8 @@ import com.hypixel.hytale.server.core.modules.interaction.interaction.CooldownHa
 import com.hypixel.hytale.server.core.modules.interaction.interaction.config.SimpleInstantInteraction;
 import com.hypixel.hytale.server.core.universe.PlayerRef;
 
+import dev.pvparena.util.L10n;
+
 public final class TransitCrystal extends SimpleInstantInteraction {
     public static final BuilderCodec<TransitCrystal> CODEC =
         BuilderCodec.builder(TransitCrystal.class, TransitCrystal::new, SimpleInstantInteraction.CODEC).build();
@@ -31,21 +33,21 @@ public final class TransitCrystal extends SimpleInstantInteraction {
             if (viewer == null) return;
             if (!(world.getChunkStore().getGenerator() instanceof IslandWorldGenerator islands)
                 || (!islands.mobility().launch() && !islands.mobility().travel().enabled())) {
-                viewer.sendMessage(Message.raw("As estações de travessia estão desligadas neste mundo."));
+                viewer.sendMessage(L10n.message("pvp.transit.stationsOff"));
                 return;
             }
             var transform = store.getComponent(ref, TransformComponent.getComponentType());
             var player = store.getComponent(ref, Player.getComponentType());
             if (transform == null || player == null || player.getPageManager().getCustomPage() instanceof TransitPage) return;
             float yaw = Wayfinding.yaw(store, ref, transform);
-            Consumer<String> tell = text -> viewer.sendMessage(Message.raw(text));
-            if (IslandMobility.departure(world, islands, transform.getPosition(), yaw, tell) == null) return;
+            Consumer<Message> tell = viewer::sendMessage;
+            if (IslandMobility.departure(world, islands, transform.getPosition(), yaw, viewer, tell) == null) return;
             if (type == InteractionType.Primary) {
                 IslandMobility.launchFromStation(ref, store, islands, yaw, tell);
             } else if (islands.mobility().travel().enabled()) {
                 player.getPageManager().openCustomPage(ref, store, new TransitPage(viewer));
             } else {
-                tell.accept("A viagem rápida está desligada neste mundo.");
+                tell.accept(L10n.message("pvp.transit.off"));
             }
         });
     }

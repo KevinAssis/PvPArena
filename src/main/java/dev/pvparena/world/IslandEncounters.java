@@ -50,6 +50,7 @@ import com.hypixel.hytale.server.core.universe.world.World;
 import com.hypixel.hytale.server.core.universe.world.storage.EntityStore;
 import com.hypixel.hytale.server.npc.NPCPlugin;
 
+import dev.pvparena.util.L10n;
 import dev.pvparena.PvPArenaPlugin;
 import dev.pvparena.state.Competitor;
 import dev.pvparena.state.GameManager;
@@ -190,7 +191,8 @@ public final class IslandEncounters implements Resource<EntityStore> {
                     var entity = spawn(world, store, site, settings.guardianRole(), loot, position, 14);
                     if (entity != null) {
                         guardians.put(site, entity);
-                        player.sendMessage(Message.raw("Guardião avistado junto à arena em " + site.x() + ", " + site.y() + ", " + site.z() + "."));
+                        player.sendMessage(L10n.message("pvp.world.guardianSpotted")
+                            .param("x", site.x()).param("y", site.y()).param("z", site.z()));
                         guardianPlaced = true;
                         break;
                     }
@@ -279,7 +281,8 @@ public final class IslandEncounters implements Resource<EntityStore> {
             if (ref == null) return false;
             HuntContracts.give(store, ref, new ItemStack(reward.item, reward.count));
             var player = store.getComponent(ref, PlayerRef.getComponentType());
-            if (player != null) player.sendMessage(Message.raw("Saque do guardião: " + reward.count + " × " + reward.item));
+            if (player != null) player.sendMessage(L10n.message("pvp.world.guardianLoot")
+                .param("count", reward.count).param("item", reward.item));
             return true;
         });
     }

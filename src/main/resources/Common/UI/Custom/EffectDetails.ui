@@ -25,12 +25,12 @@ $C.@PageOverlay {
         Anchor: (Width: 606, Height: 343);
         Label {
             Anchor: (Top: 16, Left: 24, Height: 28);
-            Text: "Efeitos por jogador";
+            Text: %server.pvp.ui.effectDetails.effectsByPlayer;
             Style: (FontSize: 20, TextColor: #F2D188, RenderBold: true);
         }
         Label #SummaryHint {
             Anchor: (Top: 67, Left: 27, Height: 25);
-            Text: "Os efeitos aparecem durante a partida.";
+            Text: %server.pvp.ui.effectDetails.effectsAppearDuringAMatch;
             Style: @DetailText;
         }
         Group #Breakdown {
@@ -49,17 +49,17 @@ $C.@PageOverlay {
                 Background: #FFFFFF(0.08);
                 Label {
                     Anchor: (Width: 294, Left: 5);
-                    Text: "Origem";
+                    Text: %server.pvp.ui.effectDetails.source;
                     Style: @DetailText;
                 }
                 Label {
                     Anchor: (Width: 118);
-                    Text: "Vida máxima";
+                    Text: %server.pvp.ui.effectDetails.maxHealth;
                     Style: @DetailValue;
                 }
                 Label {
                     Anchor: (Width: 133);
-                    Text: "Dano causado";
+                    Text: %server.pvp.ui.effectDetails.damageDealt;
                     Style: @DetailValue;
                 }
             }
@@ -78,7 +78,7 @@ $C.@PageOverlay {
                 Background: #FFFFFF(0.08);
                 Label {
                     Anchor: (Width: 294, Left: 5);
-                    Text: "Efeito aplicado";
+                    Text: %server.pvp.ui.effectDetails.appliedEffect;
                     Style: @DetailText;
                 }
                 Label #FinalHealth {
@@ -92,7 +92,7 @@ $C.@PageOverlay {
             }
             Label {
                 Anchor: (Top: 203, Left: 0, Height: 20);
-                Text: "Taxa → contribuição. Limites do efeito aplicado: -90% a +1000%.";
+                Text: %server.pvp.ui.effectDetails.rateContributionAppliedEffectLimitsTo;
                 Style: @DetailText;
             }
         }
@@ -101,19 +101,19 @@ $C.@PageOverlay {
             LayoutMode: Left;
             $C.@SmallSecondaryTextButton #Previous {
                 @Anchor = (Width: 104);
-                @Text = "Anterior";
+                @Text = %server.pvp.ui.effectDetails.previous;
             }
             $C.@SmallSecondaryTextButton #Next {
                 @Anchor = (Width: 104, Left: 5);
-                @Text = "Próximo";
+                @Text = %server.pvp.ui.effectDetails.next;
             }
             $C.@SmallSecondaryTextButton #Refresh {
                 @Anchor = (Width: 110, Left: 5);
-                @Text = "Atualizar";
+                @Text = %server.pvp.ui.effectDetails.refresh;
             }
             $C.@SmallTertiaryTextButton #Back {
                 @Anchor = (Width: 100, Left: 5);
-                @Text = "Voltar";
+                @Text = %server.pvp.ui.effectDetails.back;
             }
         }
     }

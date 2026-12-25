@@ -7,33 +7,33 @@ $C.@PageOverlay {
         Anchor: (Width: 410, Height: 292);
         Label {
             Anchor: (Top: 16, Left: 22, Height: 24);
-            Text: "Estação de travessia";
+            Text: %server.pvp.ui.pvPTransit.transitStation;
             Style: (FontSize: 18, TextColor: #F2D188, RenderBold: true);
         }
         Label {
             Anchor: (Top: 47, Left: 22, Height: 20);
-            Text: "Escolha uma rota e espere sobre o cristal.";
+            Text: %server.pvp.ui.pvPTransit.pickARouteAndWaitOnThe;
             Style: (FontSize: 14, TextColor: #E3EBF7);
         }
         Group {
             LayoutMode: Top;
             Anchor: (Top: 83, Left: 22, Right: 22);
             $C.@SmallSecondaryTextButton #Arena {
-                @Text = "Rumo à arena";
+                @Text = %server.pvp.ui.pvPTransit.towardTheArena;
             }
             $C.@SmallSecondaryTextButton #Forward {
-                @Text = "Em frente";
+                @Text = %server.pvp.ui.pvPTransit.straightAhead;
             }
             $C.@SmallSecondaryTextButton #Up {
-                @Text = "Estação mais alta";
+                @Text = %server.pvp.ui.pvPTransit.higherStation;
             }
             $C.@SmallSecondaryTextButton #Down {
-                @Text = "Estação mais baixa";
+                @Text = %server.pvp.ui.pvPTransit.lowerStation;
             }
         }
         $C.@SmallTertiaryTextButton #Close {
             @Anchor = (Left: 22, Bottom: 18, Width: 120);
-            @Text = "Fechar";
+            @Text = %server.pvp.ui.pvPTransit.close;
         }
     }
 }

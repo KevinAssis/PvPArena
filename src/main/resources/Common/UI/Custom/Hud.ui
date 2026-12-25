@@ -37,22 +37,22 @@ Group #ScoreboardHud {
         Background: #FFFFFF(0.08);
         Label {
             Anchor: (Left: 10, Width: 112);
-            Text: "Jogador";
+            Text: %server.pvp.ui.hud.player;
             Style: LabelStyle(FontSize: 12, TextColor: #AAAAAA, RenderBold: true, VerticalAlignment: Center);
         }
         Label {
             Anchor: (Width: 64);
-            Text: "Total";
+            Text: %server.pvp.ui.hud.total;
             Style: LabelStyle(FontSize: 12, TextColor: #AAAAAA, RenderBold: true, HorizontalAlignment: Center, VerticalAlignment: Center);
         }
         Label {
             Anchor: (Width: 68);
-            Text: "Vida";
+            Text: %server.pvp.ui.hud.health;
             Style: LabelStyle(FontSize: 12, TextColor: #AAAAAA, RenderBold: true, HorizontalAlignment: Center, VerticalAlignment: Center);
         }
         Label {
             Anchor: (Width: 62);
-            Text: "Dano";
+            Text: %server.pvp.ui.hud.damage;
             Style: LabelStyle(FontSize: 12, TextColor: #AAAAAA, RenderBold: true, HorizontalAlignment: Center, VerticalAlignment: Center);
         }
     }

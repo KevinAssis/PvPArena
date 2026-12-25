@@ -9,7 +9,6 @@ import com.hypixel.hytale.component.Ref;
 import com.hypixel.hytale.component.Store;
 import com.hypixel.hytale.protocol.packets.interface_.CustomPageLifetime;
 import com.hypixel.hytale.protocol.packets.interface_.CustomUIEventBindingType;
-import com.hypixel.hytale.server.core.Message;
 import com.hypixel.hytale.server.core.entity.entities.player.pages.InteractiveCustomUIPage;
 import com.hypixel.hytale.server.core.ui.builder.EventData;
 import com.hypixel.hytale.server.core.ui.builder.UICommandBuilder;
@@ -51,7 +50,7 @@ final class TransitPage extends InteractiveCustomUIPage<TransitPage.Selection> {
         close();
         if (direction != null) {
             IslandTransit.begin(ref, store, store.getExternalData().getWorld(), direction,
-                text -> playerRef.sendMessage(Message.raw(text)));
+                playerRef::sendMessage);
         }
     }
 }
