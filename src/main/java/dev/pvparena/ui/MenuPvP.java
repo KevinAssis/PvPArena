@@ -21,6 +21,7 @@ import com.hypixel.hytale.server.core.universe.PlayerRef;
 import com.hypixel.hytale.server.core.universe.world.World;
 import com.hypixel.hytale.server.core.universe.world.storage.EntityStore;
 
+import dev.pvparena.util.L10n;
 import dev.pvparena.persistencia.PvPConfig;
 import dev.pvparena.state.ArenaRace;
 import dev.pvparena.state.GameManager;
@@ -72,7 +73,7 @@ public class MenuPvP extends InteractiveCustomUIPage<MenuPvP.PageData> {
         textField(cmd, evt, "RaceThird", Integer.toString(config.raceThird()));
         textField(cmd, evt, "RaceMinDistanceRatio", Double.toString(config.raceMinDistanceRatio()));
         textField(cmd, evt, "RaceArenaMaxDistance", Integer.toString(config.raceArenaMaxDistance()));
-        cmd.set("#VictoryModeButton.Text", "Vitória por " + GameManager.VictoryMode.of(config).label());
+        cmd.set("#VictoryModeButton.Text", L10n.text(playerRef, "pvp.ui.menuPvP.victoryMode", GameManager.VictoryMode.of(config).label(playerRef)));
         evt.addEventBinding(CustomUIEventBindingType.Activating, "#VictoryModeButton", EventData.of("Action", "VictoryMode"));
         cmd.set("#VoteStatus.Text", voteStatusText(store));
         boolean canReset = canResetTerrain(store.getExternalData().getWorld());
@@ -141,7 +142,7 @@ public class MenuPvP extends InteractiveCustomUIPage<MenuPvP.PageData> {
                 GameManager.VictoryMode mode = GameManager.VictoryMode.of(config).next();
                 config.victoryMode(mode.name());
                 GameManager.refreshEffects(world);
-                sendUpdate(new UICommandBuilder().set("#VictoryModeButton.Text", "Vitória por " + mode.label()));
+                sendUpdate(new UICommandBuilder().set("#VictoryModeButton.Text", L10n.text(playerRef, "pvp.ui.menuPvP.victoryMode", mode.label(playerRef))));
             }
             case "SubtractDeaths" -> {
                 config.subtractDeaths(Boolean.TRUE.equals(data.value));
@@ -192,7 +193,7 @@ public class MenuPvP extends InteractiveCustomUIPage<MenuPvP.PageData> {
                     try {
                         player.getPageManager().openCustomPage(ref, store, new TerrainEditor(playerRef, world, config));
                     } catch (java.io.IOException | RuntimeException error) {
-                        playerRef.sendMessage(Message.raw("Não foi possível abrir o editor de geração: " + error.getMessage()));
+                        playerRef.sendMessage(L10n.message("pvp.ui.menuPvP.editorFailed"));
                     }
                 }
             }
@@ -210,15 +211,15 @@ public class MenuPvP extends InteractiveCustomUIPage<MenuPvP.PageData> {
 
     private void resetTerrain(World world, boolean start) {
         UICommandBuilder update = new UICommandBuilder();
-        update.set("#ResetTerrainButton.Text", "Regerar terreno");
-        update.set("#ResetStartButton.Text", "Regerar e iniciar");
+        update.set("#ResetTerrainButton.Text", L10n.text(playerRef, "pvp.ui.menuPvP.regenerateTerrain"));
+        update.set("#ResetStartButton.Text", L10n.text(playerRef, "pvp.ui.menuPvP.regenerateAndStart"));
         if (!canResetTerrain(world) || config.iniciado() || IslandTerrainReset.isRunning(world)) {
             confirmTerrainReset = null;
-            update.set("#ResetStatus.Text", "Disponível entre partidas.");
+            update.set("#ResetStatus.Text", L10n.text(playerRef, "pvp.ui.menuPvP.resetAvailable"));
         } else if (!java.util.Objects.equals(confirmTerrainReset, start)) {
             confirmTerrainReset = start;
-            update.set(start ? "#ResetStartButton.Text" : "#ResetTerrainButton.Text", start ? "Confirmar e iniciar" : "Confirmar reset");
-            update.set("#ResetStatus.Text", "As alterações de blocos desta instância serão apagadas.");
+            update.set(start ? "#ResetStartButton.Text" : "#ResetTerrainButton.Text", start ? L10n.text(playerRef, "pvp.ui.menuPvP.confirmStart") : L10n.text(playerRef, "pvp.ui.menuPvP.confirmReset"));
+            update.set("#ResetStatus.Text", L10n.text(playerRef, "pvp.ui.menuPvP.resetWarning"));
         } else {
             confirmTerrainReset = null;
             IslandTerrainReset.start(world, start);
@@ -299,7 +300,7 @@ public class MenuPvP extends InteractiveCustomUIPage<MenuPvP.PageData> {
         World world = store.getExternalData().getWorld();
         int total = world.getPlayerRefs().size();
         int yes = GameManager.currentVoteYes(world);
-        return total > 0 ? "Votação: " + yes + " de " + total : "";
+        return total > 0 ? L10n.text(playerRef, "pvp.ui.menuPvP.voteStatus", yes, total) : "";
     }
 
     public static class PageData {

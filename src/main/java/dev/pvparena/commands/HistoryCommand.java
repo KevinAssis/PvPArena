@@ -13,7 +13,8 @@ import dev.pvparena.ui.ScoreHistoryPage;
 
 public final class HistoryCommand extends AbstractCommand {
     public HistoryCommand() {
-        super("pvphistorico", "Mostra o histórico de pontos dos participantes da partida");
+        super("pvphistorico", "server.pvp.command.pvphistorico.description");
+        addAliases("pvphistory");
         requireNoPermission();
     }
 

@@ -35,6 +35,7 @@ import com.hypixel.hytale.server.core.universe.PlayerRef;
 import com.hypixel.hytale.server.core.universe.world.World;
 import com.hypixel.hytale.server.core.universe.world.storage.EntityStore;
 
+import dev.pvparena.util.L10n;
 import dev.pvparena.PvPArenaPlugin;
 
 /** Restrict only new terrain. No interception or reordering of gameplay packets. */
@@ -76,11 +77,12 @@ public final class MatchNetwork extends TickingSystem<EntityStore> {
 
     private static final class Command extends AbstractCommand {
         private final Path file;
-        private final OptionalArg<Boolean> active = withOptionalArg("ativo", "Otimizar a rede", ArgTypes.BOOLEAN);
-        private final OptionalArg<Boolean> logs = withOptionalArg("logs", "Registrar métricas", ArgTypes.BOOLEAN);
+        private final OptionalArg<Boolean> active = withOptionalArg("ativo", "server.pvp.command.arg.networkActive", ArgTypes.BOOLEAN);
+        private final OptionalArg<Boolean> logs = withOptionalArg("logs", "server.pvp.command.arg.networkLogs", ArgTypes.BOOLEAN);
 
         Command(Path file) {
-            super("pvprede", "Consulta ou altera a otimização de rede das ilhas");
+            super("pvprede", "server.pvp.command.pvprede.description");
+            addAliases("pvpnetwork");
             requirePermission("pvparena.network");
             this.file = file;
         }
@@ -93,10 +95,10 @@ public final class MatchNetwork extends TickingSystem<EntityStore> {
                     next.save(file);
                     settings = next;
                 } catch (IOException ex) {
-                    context.sendMessage(Message.raw("Falha ao salvar network.properties. Configuração mantida."));
+                    context.sendMessage(L10n.message("pvp.command.network.saveError"));
                 }
             }
-            context.sendMessage(Message.raw("PvPNet · ativo=" + settings.enabled + " · logs=" + settings.logs));
+            context.sendMessage(L10n.message("pvp.command.network.status").param("enabled", settings.enabled).param("logs", settings.logs));
             return CompletableFuture.completedFuture(null);
         }
     }

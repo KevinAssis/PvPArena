@@ -13,6 +13,8 @@ import com.hypixel.hytale.server.core.ui.builder.UICommandBuilder;
 import com.hypixel.hytale.server.core.universe.PlayerRef;
 import com.hypixel.hytale.server.core.universe.world.chunk.section.BlockSection;
 
+import dev.pvparena.util.L10n;
+
 public final class FieldGuidepost extends SimpleInstantInteraction {
     static final String ID = "PvP_Field_Guidepost";
     public static final BuilderCodec<FieldGuidepost> CODEC =
@@ -65,11 +67,11 @@ public final class FieldGuidepost extends SimpleInstantInteraction {
         public void build(UICommandBuilder builder) {
             builder.append("PvPFieldGuide.ui");
             builder.set("#Contracts.Text", hunts
-                ? "Contratos · use /pvpcontrato aceitar <ID> para caçar por uma recompensa pessoal."
-                : "Caça livre · procure os habitats do guia e aproveite o saque natural das criaturas.");
+                ? L10n.text(playerRef, "pvp.ui.pvPFieldGuide.contracts")
+                : L10n.text(playerRef, "pvp.ui.pvPFieldGuide.freeHunt"));
             builder.set("#Shortcuts.Text", shortcuts
-                ? "Atalhos · plataformas espaçadas ligam algumas ilhas. Leve o planador para a travessia."
-                : "Travessias · use pontes, planadores e estações habilitadas para mudar de ilha.");
+                ? L10n.text(playerRef, "pvp.ui.pvPFieldGuide.shortcuts")
+                : L10n.text(playerRef, "pvp.ui.pvPFieldGuide.crossings"));
         }
     }
 }

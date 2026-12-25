@@ -18,6 +18,7 @@ import com.hypixel.hytale.server.core.universe.Universe;
 import com.hypixel.hytale.server.core.universe.world.World;
 import com.hypixel.hytale.server.core.universe.world.events.RemoveWorldEvent;
 
+import dev.pvparena.util.L10n;
 import dev.pvparena.PvPArenaPlugin;
 
 public final class IslandRecovery {
@@ -108,7 +109,7 @@ public final class IslandRecovery {
             }
 
             store.addComponent(ref, Teleport.getComponentType(), Teleport.createForPlayer(world, arrival.position()));
-            player.sendMessage(Message.raw("O mundo PvP foi recuperado. Voltando à partida."));
+            player.sendMessage(L10n.message("pvp.world.recovered"));
         });
     }
 

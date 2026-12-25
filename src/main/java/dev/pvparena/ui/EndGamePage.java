@@ -29,9 +29,8 @@ public class EndGamePage extends BasicCustomUIPage {
     @Override
     public void build(@Nonnull UICommandBuilder builder) {
         builder.append("EndGame.ui");
-        builder.set("#GameTitle.Text", "Fim de Jogo");
         builder.set("#WinnerLabel.Text", result);
-        builder.set("#TriggerLabel.Text", "Encerrado " + triggerText);
+        builder.set("#TriggerLabel.Text", triggerText);
 
         Hud.appendRows(builder, "#StandingsList", standings, MAX_ROWS);
     }

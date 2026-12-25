@@ -6,12 +6,12 @@ $C.@PageOverlay {
         Anchor: (Width: 704, Height: 432);
         Label {
             Anchor: (Top: 16, Left: 24, Height: 26);
-            Text: "Histórico de pontos";
+            Text: %server.pvp.ui.pvPScoreHistory.scoreHistory;
             Style: (FontSize: 20, TextColor: #F2D188, RenderBold: true);
         }
         $C.@SmallSecondaryTextButton #PrevPlayer {
             @Anchor = (Left: 24, Top: 52, Width: 138, Height: 32);
-            @Text = "Anterior";
+            @Text = %server.pvp.ui.pvPScoreHistory.previous;
         }
         Label #Participant {
             Anchor: (Top: 52, Left: 168, Width: 280, Height: 32);
@@ -19,11 +19,11 @@ $C.@PageOverlay {
         }
         $C.@SmallSecondaryTextButton #NextPlayer {
             @Anchor = (Left: 454, Top: 52, Width: 130, Height: 32);
-            @Text = "Próximo";
+            @Text = %server.pvp.ui.pvPScoreHistory.next;
         }
         $C.@SmallTertiaryTextButton #Mine {
             @Anchor = (Left: 590, Top: 52, Width: 90, Height: 32);
-            @Text = "Eu";
+            @Text = %server.pvp.ui.pvPScoreHistory.me;
         }
         Label #Summary {
             Anchor: (Top: 99, Left: 24, Height: 21);
@@ -31,12 +31,12 @@ $C.@PageOverlay {
         }
         Label {
             Anchor: (Top: 123, Left: 24, Height: 20);
-            Text: "Variação do total na hora do evento, do mais novo ao mais antigo.";
+            Text: %server.pvp.ui.pvPScoreHistory.changeInTotalScoreAtTheTime;
             Style: (FontSize: 13, TextColor: #9EB0C4);
         }
         Label #Empty {
             Anchor: (Top: 160, Left: 24, Height: 22);
-            Text: "Nenhum evento registrado nesta partida.";
+            Text: %server.pvp.ui.pvPScoreHistory.noEventsRecordedInThisMatch;
             Style: (FontSize: 15, TextColor: #E3EBF7);
         }
         Group #Rows {
@@ -45,11 +45,11 @@ $C.@PageOverlay {
         }
         $C.@SmallSecondaryTextButton #First {
             @Anchor = (Left: 24, Top: 388, Width: 112, Height: 32);
-            @Text = "Recentes";
+            @Text = %server.pvp.ui.pvPScoreHistory.newest;
         }
         $C.@SmallSecondaryTextButton #Previous {
             @Anchor = (Left: 142, Top: 388, Width: 100, Height: 32);
-            @Text = "Anterior";
+            @Text = %server.pvp.ui.pvPScoreHistory.previous;
         }
         Label #Index {
             Anchor: (Left: 248, Top: 388, Width: 90, Height: 32);
@@ -57,15 +57,15 @@ $C.@PageOverlay {
         }
         $C.@SmallSecondaryTextButton #Next {
             @Anchor = (Left: 344, Top: 388, Width: 100, Height: 32);
-            @Text = "Próxima";
+            @Text = %server.pvp.ui.pvPScoreHistory.next;
         }
         $C.@SmallSecondaryTextButton #Last {
             @Anchor = (Left: 450, Top: 388, Width: 110, Height: 32);
-            @Text = "Antigos";
+            @Text = %server.pvp.ui.pvPScoreHistory.oldest;
         }
         $C.@SmallTertiaryTextButton #Close {
             @Anchor = (Left: 580, Top: 388, Width: 100, Height: 32);
-            @Text = "Fechar";
+            @Text = %server.pvp.ui.pvPScoreHistory.close;
         }
     }
 }

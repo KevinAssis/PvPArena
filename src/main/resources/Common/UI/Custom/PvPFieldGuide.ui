@@ -7,7 +7,7 @@ $C.@PageOverlay {
         Anchor: (Width: 685, Height: 286);
         Label {
             Anchor: (Top: 19, Left: 24, Height: 28);
-            Text: "Guia das ilhas";
+            Text: %server.pvp.ui.pvPFieldGuide.islandGuide;
             Style: (FontSize: 20, TextColor: #F2D188, RenderBold: true);
         }
         Group {
@@ -15,7 +15,7 @@ $C.@PageOverlay {
             LayoutMode: Top;
             Label {
                 Anchor: (Height: 31);
-                Text: "Criaturas · /pvpcaca com o nome ou ID mostra saques, HP e onde procurar.";
+                Text: %server.pvp.ui.pvPFieldGuide.creaturesUsePvpcacaWithANameOr;
                 Style: @GuideLine;
             }
             Label #Contracts {
@@ -28,12 +28,12 @@ $C.@PageOverlay {
             }
             Label {
                 Anchor: (Height: 31);
-                Text: "Suprimentos · potes de labirinto podem ter comida, poções, tochas ou um planador.";
+                Text: %server.pvp.ui.pvPFieldGuide.suppliesMazePotsMayContainFoodPotions;
                 Style: @GuideLine;
             }
             Label {
                 Anchor: (Height: 31);
-                Text: "Mapa · procure bancadas e arenas pelos marcadores, se habilitados.";
+                Text: %server.pvp.ui.pvPFieldGuide.mapLookForCraftingStationsAndArenas;
                 Style: @GuideLine;
             }
         }

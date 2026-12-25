@@ -19,6 +19,7 @@ import com.hypixel.hytale.server.core.permissions.PermissionsModule;
 import com.hypixel.hytale.server.core.universe.Universe;
 import com.hypixel.hytale.server.core.universe.world.World;
 
+import dev.pvparena.util.L10n;
 import dev.pvparena.PvPArenaPlugin;
 import dev.pvparena.world.IslandRecovery;
 import dev.pvparena.world.IslandTerrainReset;
@@ -27,14 +28,15 @@ public final class IslandsCommand extends AbstractCommand {
     private CompletableFuture<World> opening;
 
     public IslandsCommand() {
-        super("ilhas", "Entra nas ilhas do PvP");
+        super("ilhas", "server.pvp.command.ilhas.description");
+        addAliases("pvpislands");
         requireNoPermission();
     }
 
     @Override
     protected CompletableFuture<Void> execute(@Nonnull CommandContext context) {
         if (!context.isPlayer()) {
-            context.sendMessage(Message.raw("Use /ilhas no chat do jogo para entrar nas ilhas PvP."));
+            context.sendMessage(L10n.message("pvp.command.islands.playerOnly"));
             return CompletableFuture.completedFuture(null);
         }
         var ref = context.senderAsPlayerRef();
@@ -42,7 +44,7 @@ public final class IslandsCommand extends AbstractCommand {
         var store = ref.getStore();
         World origin = store.getExternalData().getWorld();
         if (IslandTerrainReset.supports(origin)) {
-            context.sendMessage(Message.raw("Você já está nas ilhas PvP."));
+            context.sendMessage(L10n.message("pvp.command.islands.alreadyThere"));
             return CompletableFuture.completedFuture(null);
         }
 
@@ -55,12 +57,12 @@ public final class IslandsCommand extends AbstractCommand {
             }
             var position = store.getComponent(ref, TransformComponent.getComponentType());
             if (position == null) return CompletableFuture.completedFuture(null);
-            context.sendMessage(Message.raw("Criando as ilhas PvP…"));
+            context.sendMessage(L10n.message("pvp.command.islands.creating"));
             return InstancesPlugin.get().spawnInstance(IslandTerrainReset.INSTANCE, world, position.getTransform().clone());
         }, origin)).thenAcceptAsync(target -> {
             if (!ref.isValid() || store.getComponent(ref, Teleport.getComponentType()) != null) return;
             if (target == null || !target.isAlive() || !IslandTerrainReset.supports(target)) {
-                context.sendMessage(Message.raw("Nenhuma instância das ilhas PvP está disponível."));
+                context.sendMessage(L10n.message("pvp.command.islands.noInstance"));
                 return;
             }
             var position = store.getComponent(ref, TransformComponent.getComponentType());
@@ -70,7 +72,7 @@ public final class IslandsCommand extends AbstractCommand {
         }, origin).exceptionally(failure -> {
             PvPArenaPlugin.instance.getLogger().atWarning().withCause(failure)
                 .log("Não foi possível abrir as ilhas pelo comando /ilhas");
-            context.sendMessage(Message.raw("Não foi possível entrar nas ilhas PvP."));
+            context.sendMessage(L10n.message("pvp.command.islands.enterFailed"));
             return null;
         });
     }

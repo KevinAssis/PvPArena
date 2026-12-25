@@ -33,37 +33,39 @@ PvPArena is a server-side PvP mod for Hytale. A match starts with players spread
 
 Bots can escort artifact carriers, cover retreats, flank rivals and share control of the arena. They can craft Enrage and Poison Imbue at powered goblin workbenches. With combat logging enabled, run `python3 scripts/bot-combat.py server.log` to review attacks, rune activations and assists.
 
-In `/pvphistorico`, use the top buttons to switch participants and the bottom buttons to browse events. The history includes players who left and remains available until the next match starts.
+In `/pvphistory`, use the top buttons to switch participants and the bottom buttons to browse events. The history includes players who left and remains available until the next match starts.
 
 ### Install and start a match
 
 Download the JAR from [GitHub Releases](https://github.com/KevinAssis/PvPArena/releases).
 
 1. Put the JAR in `UserData/Mods` for a local world, or in the dedicated server's `mods/` folder. Enable **PvPArena** for the local world and restart the server after updating the JAR. Development and gameplay checks used the Hytale 0.8 series, including 0.8.1.
-2. Run `/ilhas` to enter an open or saved instance. If none exists, a server operator (OP) can create it with the same command. The islands and match settings persist across restarts. Use `/instance spawn PvP_Ilhas` to create a separate instance.
-3. Open `/pvp`, choose the rules and start the match. Most in-game menus and commands are currently in Brazilian Portuguese.
+2. Run `/pvpislands` (or `/ilhas`) to enter an open or saved instance. If none exists, a server operator (OP) can create it with the same command. The islands and match settings persist across restarts. Use `/instance spawn PvP_Ilhas` to create a separate instance.
+3. Open `/pvp`, choose the rules and start the match. The HUD, menus, and command feedback follow your Hytale client language for English and Brazilian Portuguese. Rejoin after changing the client language to reload all labels.
+
+Use a dedicated match world. Starting a match clears the inventories of players present in that world. At the end of the match, players enter Creative mode with their existing permissions. The original Portuguese commands remain available.
 
 | Command | Use |
 | --- | --- |
 | `/pvp` | Open the match and configuration menu |
-| `/ilhas` | Enter the floating islands |
-| `/pvpplacar` · `/pvphistorico` | View standings and full match score histories for players and bots |
-| `/pvptime <number>` · `/pvpvotar` | Choose a team in manual mode or vote to end the match |
-| `/pvpcaca` · `/pvpcontrato` | Look up creature information and hunting contracts |
-| `/pvpimpulso` · `/pvprota` | Launch from a station or travel between stations |
+| `/pvpislands` · `/ilhas` | Enter the floating islands |
+| `/pvpstandings` · `/pvphistory` | View standings and full match score histories for players and bots |
+| `/pvpteam <number>` · `/pvpvote` | Choose a team in manual mode or vote to end the match |
+| `/pvphunt <creature>` · `/pvpcontract` | Look up creature information and hunting contracts |
+| `/pvplaunch` · `/pvproute` | Launch from a station or travel between stations |
 
-Admins with `killnerdado.pvp.resetworld` can edit terrain rules and preview the seed from **Configuração avançada**. The editor can export and import named JSON profiles for rules and terrain. Replacing an existing profile requires confirmation. **Regerar terreno** discards generated chunks in the island instance and rebuilds them using the same seed. Back up builds you want to keep before using it.
+Admins with `killnerdado.pvp.resetworld` can edit terrain rules and preview the seed from **Advanced settings**. The editor can export and import named JSON profiles for rules and terrain. Replacing an existing profile requires confirmation. **Regenerate terrain** discards generated chunks in the island instance and rebuilds them using the same seed. Back up builds you want to keep before using it.
 
 For saves using the earlier **PvP** build, close the world, replace the old JAR and enable **PvPArena**. The mod identifier changed from `KillNERDADO:PvP` to `PvPArena:PvPArena`. The world generator, terrain profiles and asset IDs retain their existing names. Newly generated chunks grow native trees that yield logs and fall when the base is cut. Click the transit crystal away from a station to see the closest loaded station’s direction, elevation and distance.
 
 ### Network diagnostics
 
-Admins with `pvparena.network` can check both settings with `/pvprede`. Both default to on.
+Admins with `pvparena.network` can check both settings with `/pvpnetwork`. Both default to on.
 The server saves changes in `mods/PvPArena_PvPArena/network.properties`.
 
-- `/pvprede --ativo=false` turns off the optimizations and keeps the current logging setting.
-- `/pvprede --logs=false` stops diagnostic logging.
-- `/pvprede --ativo=true --logs=true` turns both back on.
+- `/pvpnetwork --ativo=false` turns off the optimizations and keeps the current logging setting.
+- `/pvpnetwork --logs=false` stops diagnostic logging.
+- `/pvpnetwork --ativo=true --logs=true` turns both back on.
 
 On the islands, the scoreboard skips unchanged fields and station markers reuse nearby terrain calculations.
 When a remote connection stays slow, the server temporarily limits new terrain sent to that player.
@@ -128,6 +130,8 @@ Baixe o JAR em [GitHub Releases](https://github.com/KevinAssis/PvPArena/releases
 Administradores com `killnerdado.pvp.resetworld` podem editar o terreno e visualizar a seed em **Configuração avançada**. O editor importa e exporta perfis JSON com regras e terreno. Sobrescrever um perfil existente exige confirmação. **Regerar terreno** descarta os chunks gerados na instância das ilhas e os recria com a mesma seed. Faça uma cópia das construções que quiser preservar antes de usar a opção.
 
 Para atualizar um mundo que usava o antigo **PvP**, feche o mundo, substitua o JAR anterior e habilite **PvPArena**. O identificador do mod mudou de `KillNERDADO:PvP` para `PvPArena:PvPArena`. O gerador, os perfis de terreno e os IDs dos assets mantêm os nomes usados nos mundos existentes. As árvores de chunks novos rendem toras e caem ao cortar a base. Clique com o cristal de travessia fora de uma estação para ver a direção, a diferença de altura e a distância até a estação carregada mais próxima.
+
+O HUD, os menus e as respostas dos comandos acompanham o idioma do cliente para inglês e português do Brasil. Iniciar uma partida limpa o inventário dos jogadores presentes no mundo. Ao encerrar a partida, os jogadores voltam para o Criativo com suas permissões atuais.
 
 ### Diagnóstico de rede
 

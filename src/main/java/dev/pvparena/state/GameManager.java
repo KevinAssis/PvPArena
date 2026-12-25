@@ -19,12 +19,12 @@ import com.hypixel.hytale.protocol.GameMode;
 import com.hypixel.hytale.server.core.Message;
 import com.hypixel.hytale.server.core.entity.entities.Player;
 import com.hypixel.hytale.server.core.inventory.InventoryComponent;
-import com.hypixel.hytale.server.core.permissions.PermissionsModule;
 import com.hypixel.hytale.server.core.universe.Universe;
 import com.hypixel.hytale.server.core.universe.PlayerRef;
 import com.hypixel.hytale.server.core.universe.world.World;
 import com.hypixel.hytale.server.core.universe.world.storage.EntityStore;
 
+import dev.pvparena.util.L10n;
 import dev.pvparena.PvPArenaPlugin;
 import dev.pvparena.persistencia.Pontuacao;
 import dev.pvparena.persistencia.PvPConfig;
@@ -43,7 +43,15 @@ public final class GameManager {
 
     private GameManager() {}
 
-    public record ScoreEntry(String username, int kills, int deaths, int race, double score, double distance, CombatEffects effects) {}
+    public record ScoreEntry(String username, int kills, int deaths, int race, double score, double distance,
+                             CombatEffects effects, int teamNumber) {
+        public Message nameMessage() {
+            return teamNumber == 0 ? Message.raw(username) : L10n.message("pvp.team.name").param("number", teamNumber);
+        }
+        public String displayName(PlayerRef viewer) {
+            return teamNumber == 0 ? username : L10n.text(viewer, "pvp.team.title", teamNumber);
+        }
+    }
 
     public static PvPConfig getConfig(@Nonnull Store<EntityStore> store) {
         return store.getResource(PvPConfig.getPvpConfigType());
@@ -71,7 +79,7 @@ public final class GameManager {
     }
 
     public enum VictoryMode {
-        KILLS("Abates"), RACE("Corrida"), COMBINED("Abates + corrida");
+        KILLS("pvp.match.mode.kills"), RACE("pvp.match.mode.race"), COMBINED("pvp.match.mode.combined");
 
         private final String label;
 
@@ -79,7 +87,7 @@ public final class GameManager {
             this.label = label;
         }
 
-        public String label() { return label; }
+        public String label(PlayerRef player) { return L10n.text(player, label); }
 
         public VictoryMode next() {
             return values()[(ordinal() + 1) % values().length];
@@ -145,7 +153,7 @@ public final class GameManager {
         if (MatchTeams.enabled(config)) {
             var teams = MatchTeams.get(store);
             for (var team : teams.standings(store, config, competitors)) {
-                list.add(new ScoreEntry(team.name(), 0, 0, 0, team.score(), -1, CombatEffects.of(null, config)));
+                list.add(new ScoreEntry(team.name(), 0, 0, 0, team.score(), -1, CombatEffects.of(null, config), team.number()));
             }
         }
         int teamRows = list.size();
@@ -157,7 +165,7 @@ public final class GameManager {
             int team = MatchTeams.enabled(config) ? MatchTeams.get(store).team(competitor.id()) : 0;
             String name = team == 0 ? competitor.name() : "[" + team + "] " + competitor.name();
             list.add(new ScoreEntry(name, kills, deaths, race, totalScore(data, config),
-                competitor.present() ? raceState.distanceSquared(competitor.ref(), store) : -1, CombatEffects.of(data, config)));
+                competitor.present() ? raceState.distanceSquared(competitor.ref(), store) : -1, CombatEffects.of(data, config), 0));
         }
         list.subList(teamRows, list.size()).sort(Comparator.comparingDouble(ScoreEntry::score).reversed()
             .thenComparing(Comparator.comparingInt(ScoreEntry::kills).reversed())
@@ -165,14 +173,9 @@ public final class GameManager {
         return list;
     }
 
-    private record Side(String name, double total) {}
-
-    private static List<Side> competition(Store<EntityStore> store, PvPConfig config, List<ScoreEntry> standings) {
-        if (MatchTeams.enabled(config)) {
-            return MatchTeams.get(store).standings(store, config, Competitor.list(store)).stream()
-                .map(team -> new Side(team.name(), team.score())).toList();
-        }
-        return standings.stream().map(entry -> new Side(entry.username(), entry.score())).toList();
+    private static List<ScoreEntry> competition(PvPConfig config, List<ScoreEntry> standings) {
+        if (!MatchTeams.enabled(config)) return standings;
+        return standings.stream().filter(entry -> entry.teamNumber() != 0).toList();
     }
 
     public static void startGame(@Nonnull World world, @Nonnull Store<EntityStore> store) {
@@ -188,11 +191,11 @@ public final class GameManager {
         if (config == null || config.iniciado() || IslandSpawns.isStarting(world)) return;
 
         if (IslandTerrainReset.isRunning(world)) {
-            world.sendMessage(Message.raw("Aguarde a regeneração do terreno para iniciar a partida."));
+            world.sendMessage(L10n.message("pvp.match.resetRunning"));
             return;
         }
         if (IslandTerrainReset.needsReset(world)) {
-            world.sendMessage(Message.raw("Regenere o terreno novamente antes de iniciar. O último reset foi interrompido."));
+            world.sendMessage(L10n.message("pvp.match.resetInterrupted"));
             return;
         }
         if (resetSpawn == null && ArenaRace.enabled(config)) {
@@ -201,14 +204,14 @@ public final class GameManager {
             } catch (IOException failure) {
                 PvPArenaPlugin.instance.getLogger().atWarning().withCause(failure)
                     .log("Falha ao indexar as arenas salvas no mundo %s", world.getName());
-                world.sendMessage(Message.raw("Não foi possível ler os chunks salvos para montar a lista de arenas."));
+                world.sendMessage(L10n.message("pvp.match.arenaReadFailed"));
                 return;
             }
         }
         if (VictoryMode.of(config) == VictoryMode.RACE
             && (!ArenaRace.enabled(config) || (resetSpawn == null
                 && store.getResource(PvPArenaPlugin.instance.arenaCatalogType).locations().isEmpty()))) {
-            world.sendMessage(Message.raw("Ative uma rodada de arena e carregue pelo menos uma arena antes de iniciar com vitória por corrida."));
+            world.sendMessage(L10n.message("pvp.match.arenaRequired"));
             return;
         }
         IslandSpawns.distribute(world, store, resetSpawn, () -> beginGame(world, store, config));
@@ -236,7 +239,7 @@ public final class GameManager {
         }
 
         Hud.refresh(world);
-        broadcast("A partida PvP começou!");
+        Universe.get().sendMessage(L10n.message("pvp.match.started"));
     }
 
     public static void endGame(@Nonnull World world, @Nonnull Store<EntityStore> store, @Nonnull String triggerLabel) {
@@ -248,26 +251,30 @@ public final class GameManager {
         VOTES.remove(world.getWorldConfig().getUuid());
 
         List<ScoreEntry> standings = getStandings(world, store, config);
-        var sides = competition(store, config, standings);
-        Side leader = sides.isEmpty() ? null : sides.getFirst();
-        double second = sides.size() >= 2 ? sides.get(1).total() : 0;
-        boolean tie = leader == null || leader.total() <= second;
-        String result = tie ? "Empate" : "Vencedor: " + leader.name() + " (" + formatScore(leader.total()) + " pontos)";
+        var sides = competition(config, standings);
+        ScoreEntry leader = sides.isEmpty() ? null : sides.getFirst();
+        double second = sides.size() >= 2 ? sides.get(1).score() : 0;
+        boolean tie = leader == null || leader.score() <= second;
         MatchBots.get(store).stop(store);
 
-        broadcast("A partida PvP terminou! " + triggerLabel + ". " + (tie ? "Empate!" : "Vencedor: " + leader.name()));
+        for (PlayerRef viewer : Universe.get().getPlayers()) {
+            String result = tie ? L10n.text(viewer, "pvp.match.draw")
+                : L10n.text(viewer, "pvp.match.winner", leader.displayName(viewer));
+            viewer.sendMessage(Message.raw(L10n.text(viewer, "pvp.match.ended", L10n.text(viewer, triggerLabel), result)));
+        }
 
-        // Todos os jogadores voltam ao modo criativo com permissão de operador
         for (PlayerRef playerRef : world.getPlayerRefs()) {
             if (playerRef == null) continue;
             Ref<EntityStore> r = playerRef.getReference();
             if (r == null || !r.isValid() || r.getStore() != store) continue;
             applyEffects(r, store, config);
             Player.setGameMode(r, GameMode.Creative, store);
-            PermissionsModule.get().addUserToGroup(playerRef.getUuid(), "hytale:Admin");
             Player player = store.getComponent(r, Player.getComponentType());
             if (player != null) {
-                player.getPageManager().openCustomPage(r, store, new EndGamePage(playerRef, result, triggerLabel, standings));
+                player.getPageManager().openCustomPage(r, store, new EndGamePage(playerRef,
+                    tie ? L10n.text(playerRef, "pvp.match.draw")
+                        : L10n.text(playerRef, "pvp.match.winnerScore", leader.displayName(playerRef), formatScore(leader.score())),
+                    L10n.text(playerRef, triggerLabel), standings));
             }
         }
         Hud.refresh(world);
@@ -278,12 +285,12 @@ public final class GameManager {
         if (config == null || !config.iniciado()) return;
 
         List<ScoreEntry> standings = getStandings(world, store, config);
-        var sides = competition(store, config, standings);
+        var sides = competition(config, standings);
         if (sides.isEmpty()) return;
         var leader = sides.getFirst();
-        double second = sides.size() >= 2 ? sides.get(1).total() : 0;
-        if (reachesScore(leader.total(), config.victoryScore()) && reachesScore(leader.total(), second + WIN_ADVANTAGE)) {
-            endGame(world, store, "por vitória");
+        double second = sides.size() >= 2 ? sides.get(1).score() : 0;
+        if (reachesScore(leader.score(), config.victoryScore()) && reachesScore(leader.score(), second + WIN_ADVANTAGE)) {
+            endGame(world, store, "pvp.match.endByScore");
         }
     }
 
@@ -309,11 +316,11 @@ public final class GameManager {
 
         if (!votes.add(voterUuid)) {
             votes.remove(voterUuid);
-            broadcast("%s saiu da votação", voterName);
+            Universe.get().sendMessage(L10n.message("pvp.match.voteRemoved").param("player", voterName));
             return;
         }
 
-        broadcast("%s votou para encerrar a partida", voterName);
+        Universe.get().sendMessage(L10n.message("pvp.match.voteAdded").param("player", voterName));
 
         int total = connected.size();
         int yes = 0;
@@ -321,7 +328,7 @@ public final class GameManager {
             if (connected.contains(uuid)) yes++;
         }
         if (total > 0 && yes * 2 > total) {
-            endGame(world, store, "por votação");
+            endGame(world, store, "pvp.match.endByVote");
         }
     }
 
@@ -341,7 +348,4 @@ public final class GameManager {
         VOTES.values().forEach(votes -> votes.remove(playerUuid));
     }
 
-    private static void broadcast(@Nonnull String message, Object... args) {
-        Universe.get().sendMessage(Message.raw(String.format(message, args)));
-    }
 }

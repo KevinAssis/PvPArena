@@ -34,6 +34,7 @@ import com.hypixel.hytale.server.core.universe.world.chunk.section.FluidSection;
 import com.hypixel.hytale.server.core.universe.world.storage.ChunkStore;
 import com.hypixel.hytale.server.core.universe.world.storage.EntityStore;
 
+import dev.pvparena.util.L10n;
 import dev.pvparena.PvPArenaPlugin;
 
 public final class IslandFall {
@@ -53,7 +54,7 @@ public final class IslandFall {
         store.putComponent(ref, PvPArenaPlugin.instance.islandFallResistance,
             new Resistance(System.nanoTime() + TimeUnit.SECONDS.toNanos(60)));
         PlayerRef player = store.getComponent(ref, PlayerRef.getComponentType());
-        if (player != null) player.sendMessage(Message.raw("Ilha isolada. Você tem 60 segundos de proteção contra quedas."));
+        if (player != null) player.sendMessage(L10n.message("pvp.world.isolation"));
     }
 
     private static boolean inIslands(Store<EntityStore> store) {

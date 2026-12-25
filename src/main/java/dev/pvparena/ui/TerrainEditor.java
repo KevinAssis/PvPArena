@@ -35,6 +35,7 @@ import com.hypixel.hytale.server.core.universe.world.storage.EntityStore;
 import com.hypixel.hytale.server.core.universe.world.worldgen.WorldGenLoadException;
 
 import dev.pvparena.persistencia.PvPConfig;
+import dev.pvparena.util.L10n;
 import dev.pvparena.world.IslandCreatures;
 import dev.pvparena.world.IslandSpawns;
 import dev.pvparena.world.PotionLoot;
@@ -46,8 +47,8 @@ import dev.pvparena.world.SettingsProfiles;
 
 public final class TerrainEditor extends InteractiveCustomUIPage<TerrainEditor.Data> {
     private static final int ROWS = 8;
-    private static final List<String> TABS = List.of("Ilhas", "Plantas", "Subsolo", "Minérios", "Arenas", "Oficinas",
-        "Fauna", "Saques", "Times", "Bots", "Regras", "Travessia");
+    private static final List<String> TABS = List.of("pvp.terrain.tab.islands", "pvp.terrain.tab.plants", "pvp.terrain.tab.underground", "pvp.terrain.tab.ores", "pvp.terrain.tab.arenas", "pvp.terrain.tab.workshops",
+        "pvp.terrain.tab.wildlife", "pvp.terrain.tab.loot", "pvp.terrain.tab.teams", "pvp.terrain.tab.bots", "pvp.terrain.tab.rules", "pvp.terrain.tab.transit");
     private static final Set<String> BLOCK_FIELDS = Set.of("BaseBlock", "SurfaceBlock", "BridgeBlock", "BridgeStairsBlock",
         "ArenaBlock", "LadderBlock", "LightBlock", "MazeFacadeBlock", "Block", "FloorBlock", "LightVariants");
 
@@ -58,7 +59,7 @@ public final class TerrainEditor extends InteractiveCustomUIPage<TerrainEditor.D
     private BsonDocument rulesDraft;
     private final Map<String, String> invalid = new HashMap<>();
     private BsonDocument baseline;
-    private String status = "Use Regerar terreno para aplicar mudanças no cenário.";
+    private String status;
     private String filter = "";
     private int tab;
     private int page;
@@ -78,6 +79,7 @@ public final class TerrainEditor extends InteractiveCustomUIPage<TerrainEditor.D
     public TerrainEditor(PlayerRef player, World world, PvPConfig config) throws IOException {
         super(player, CustomPageLifetime.CanDismiss, Data.CODEC);
         this.world = world;
+        status = L10n.text(player, "pvp.terrain.status.regenerate");
         this.config = config;
         baseline = TerrainSettings.read(world);
         draft = BsonDocument.parse(baseline.toJson());
@@ -102,12 +104,13 @@ public final class TerrainEditor extends InteractiveCustomUIPage<TerrainEditor.D
         for (int i = 0; i < TABS.size(); i++) {
             cmd.append("#Tabs", "TerrainTab.ui");
             String selector = "#Tabs[" + i + "] #Tab";
-            cmd.set(selector + ".Text", i == tab ? "[" + TABS.get(i) + "]" : TABS.get(i));
+            String label = L10n.text(playerRef, TABS.get(i));
+            cmd.set(selector + ".Text", i == tab ? "[" + label + "]" : label);
             event(evt, selector, "tab", i);
         }
         cmd.set("#Status.Text", status);
-        cmd.set("#Heading.Text", TABS.get(tab));
-        cmd.set("#SectionHelp.Text", TerrainFieldHelp.section(tab));
+        cmd.set("#Heading.Text", L10n.text(playerRef, TABS.get(tab)));
+        cmd.set("#SectionHelp.Text", L10n.text(playerRef, TerrainFieldHelp.section(tab)));
         cmd.set("#Profiles.Visible", picking == null);
         cmd.set("#ProfileName.Value", profileName);
         evt.addEventBinding(CustomUIEventBindingType.ValueChanged, "#ProfileName",
@@ -138,7 +141,7 @@ public final class TerrainEditor extends InteractiveCustomUIPage<TerrainEditor.D
             cmd.set("#Add.Visible", false);
             cmd.set("#Remove.Visible", false);
             cmd.set("#Filter.Visible", false);
-            cmd.set("#Status.Text", "Escolha " + picking.label() + " pelo nome ou ID.");
+            cmd.set("#Status.Text", L10n.text(playerRef, "pvp.terrain.status.pick", caption(picking)));
             for (int i = 0; i < ROWS; i++) {
                 cmd.append("#Fields", "TerrainAssetOption.ui");
                 event(evt, "#Fields[" + i + "] #Choose", "asset", i);
@@ -154,14 +157,14 @@ public final class TerrainEditor extends InteractiveCustomUIPage<TerrainEditor.D
         cmd.set("#Remove.Visible", array && !entries.isEmpty());
         if (!preview.isEmpty()) {
             visibleFields = List.of();
-            cmd.set("#Index.Text", "Prévia");
+            cmd.set("#Index.Text", L10n.text(playerRef, "pvp.terrain.status.preview"));
             renderInfo(cmd, 0, preview);
             return;
         }
 
         List<Field> fields = fields(entries);
         if (array) {
-            cmd.set("#Index.Text", entries.isEmpty() ? "Lista vazia" : (entry + 1) + "/" + entries.size());
+            cmd.set("#Index.Text", entries.isEmpty() ? L10n.text(playerRef, "pvp.terrain.status.empty") : (entry + 1) + "/" + entries.size());
             visibleFields = fields;
             renderFields(cmd, evt);
             return;
@@ -180,10 +183,14 @@ public final class TerrainEditor extends InteractiveCustomUIPage<TerrainEditor.D
             visibleFields = List.of();
             int from = (page - settingsPages) * ROWS;
             cmd.set("#Index.Text", (page + 1) + "/" + pages + " · " + matches.size());
-            var lines = matches.isEmpty() ? List.of("Nenhuma criatura encontrada.")
+            var lines = matches.isEmpty() ? List.of(L10n.text(playerRef, "pvp.terrain.status.noCreatures"))
                 : matches.subList(from, Math.min(from + ROWS, matches.size()));
             renderInfo(cmd, 0, lines);
         }
+    }
+
+    private String caption(Field field) {
+        return L10n.text(playerRef, field.label());
     }
 
     private void renderFields(UICommandBuilder cmd, UIEventBuilder evt) {
@@ -191,8 +198,8 @@ public final class TerrainEditor extends InteractiveCustomUIPage<TerrainEditor.D
             Field field = visibleFields.get(row);
             cmd.append("#Fields", "TerrainField.ui");
             String selector = "#Fields[" + row + "]";
-            cmd.set(selector + " #Caption.Text", field.label());
-            cmd.set(selector + " #Help.Text", TerrainFieldHelp.field(field));
+            cmd.set(selector + " #Caption.Text", caption(field));
+            cmd.set(selector + " #Help.Text", L10n.text(playerRef, TerrainFieldHelp.field(field)));
             boolean flag = field.initial().isBoolean();
             String input = selector + " #Input";
             String checkbox = selector + " #Toggle #CheckBox";
@@ -271,7 +278,7 @@ public final class TerrainEditor extends InteractiveCustomUIPage<TerrainEditor.D
             case "remove" -> {
                 if (entries == null || entries.isEmpty()) return;
                 if (invalid.keySet().stream().anyMatch(key -> key.startsWith(tab + "/"))) {
-                    show("Corrija os campos inválidos desta lista antes de remover uma entrada.");
+                    show(L10n.text(playerRef, "pvp.terrain.status.invalidEntry"));
                     return;
                 }
                 entries.remove(entry);
@@ -297,7 +304,7 @@ public final class TerrainEditor extends InteractiveCustomUIPage<TerrainEditor.D
                 profileName = data.text == null ? "" : data.text.strip();
                 if (pendingOverwrite != null && !pendingOverwrite.name().equals(profileName)) {
                     pendingOverwrite = null;
-                    status = "Substituição cancelada após mudar o nome do perfil.";
+                    status = L10n.text(playerRef, "pvp.terrain.status.overwriteNameChanged");
                     sendUpdate(new UICommandBuilder().set("#Overwrite.Visible", false)
                         .set("#CancelOverwrite.Visible", false).set("#Status.Text", status));
                 }
@@ -305,7 +312,7 @@ public final class TerrainEditor extends InteractiveCustomUIPage<TerrainEditor.D
             }
             case "cancelOverwrite" -> {
                 pendingOverwrite = null;
-                status = "Substituição cancelada.";
+                status = L10n.text(playerRef, "pvp.terrain.status.overwriteCanceled");
             }
             case "export", "import", "overwrite" -> {
                 var confirmation = data.action.equals("overwrite") ? pendingOverwrite : null;
@@ -313,11 +320,11 @@ public final class TerrainEditor extends InteractiveCustomUIPage<TerrainEditor.D
                 pendingOverwrite = null;
                 try {
                     if (!data.action.equals("import")) {
-                        if (!invalid.isEmpty()) throw new IllegalArgumentException("Corrija os campos inválidos antes de exportar.");
+                        if (!invalid.isEmpty()) throw new IllegalArgumentException(L10n.text(playerRef, "pvp.terrain.status.invalidExport"));
                         SettingsProfiles.decodeRules(rulesDraft);
                         TerrainSettings.validate(world, draft);
                         var file = SettingsProfiles.export(profileName, draft, rulesDraft, confirmation);
-                        status = "Perfil exportado em " + file.getParent().getFileName() + "/" + file.getFileName();
+                        status = L10n.text(playerRef, "pvp.terrain.status.exported", file.getParent().getFileName(), file.getFileName());
                     } else {
                         var profile = SettingsProfiles.load(profileName);
                         var terrain = TerrainSettings.normalize(profile.getDocument("Terrain"));
@@ -329,13 +336,13 @@ public final class TerrainEditor extends InteractiveCustomUIPage<TerrainEditor.D
                         page = 0;
                         entry = 0;
                         preview = List.of();
-                        status = "Perfil importado no editor. Salve para aplicar as regras e depois regenere o terreno.";
+                        status = L10n.text(playerRef, "pvp.terrain.status.profileImported");
                     }
                 } catch (SettingsProfiles.ProfileExists exists) {
                     pendingOverwrite = exists.profile();
-                    status = "O perfil " + pendingOverwrite.name() + " já existe. Confirme para sobrescrevê-lo.";
+                    status = L10n.text(playerRef, "pvp.terrain.status.overwrite", pendingOverwrite.name());
                 } catch (IOException | WorldGenLoadException | RuntimeException error) {
-                    status = error.getMessage() == null ? "Não foi possível usar o perfil." : error.getMessage();
+                    status = error.getMessage() == null ? L10n.text(playerRef, "pvp.terrain.status.profileError") : error.getMessage();
                 }
             }
             case "value" -> {
@@ -348,19 +355,19 @@ public final class TerrainEditor extends InteractiveCustomUIPage<TerrainEditor.D
             }
             case "preview", "save" -> {
                 if (!invalid.isEmpty()) {
-                    show("Há um campo inválido. Corrija o valor antes de continuar.");
+                    show(L10n.text(playerRef, "pvp.terrain.status.invalidField"));
                     return;
                 }
                 try {
                     if (data.action.equals("preview")) {
-                        preview = TerrainSettings.preview(world, draft);
-                        status = "Cada célula mostra quantas ilhas existem. O terreno salvo não foi alterado.";
+                        preview = TerrainSettings.preview(world, draft, playerRef);
+                        status = L10n.text(playerRef, "pvp.terrain.status.previewDetails");
                     } else if (config.iniciado() || IslandSpawns.isStarting(world) || IslandTerrainReset.isRunning(world)) {
-                        show("Salve a configuração entre partidas e sem regeneração em andamento.");
+                        show(L10n.text(playerRef, "pvp.terrain.status.saveBetweenMatches"));
                         return;
                     } else {
                         if (!SettingsProfiles.rules(config).equals(rulesBaseline)) {
-                            throw new IOException("As regras mudaram enquanto o editor estava aberto. Reabra para atualizar.");
+                            throw new IOException(L10n.text(playerRef, "pvp.terrain.status.rulesChanged"));
                         }
                         var settings = SettingsProfiles.decodeRules(rulesDraft);
                         TerrainSettings.save(world, baseline, draft);
@@ -370,10 +377,10 @@ public final class TerrainEditor extends InteractiveCustomUIPage<TerrainEditor.D
                         setRulesDraft(BsonDocument.parse(rulesBaseline.toJson()));
                         store.saveAllResources();
                         dev.pvparena.state.GameManager.refreshEffects(world);
-                        status = "Configuração salva. Use Regerar terreno para aplicar mudanças no cenário.";
+                        status = L10n.text(playerRef, "pvp.terrain.status.saved");
                     }
                 } catch (IOException | WorldGenLoadException | RuntimeException error) {
-                    show(error.getMessage() == null ? "Não foi possível usar a configuração." : error.getMessage());
+                    show(error.getMessage() == null ? L10n.text(playerRef, "pvp.terrain.status.settingsError") : error.getMessage());
                     return;
                 }
             }
@@ -510,264 +517,264 @@ public final class TerrainEditor extends InteractiveCustomUIPage<TerrainEditor.D
         return IslandCreatures.catalog().stream()
             .filter(creature -> creature.id().toLowerCase(Locale.ROOT).contains(filter.toLowerCase(Locale.ROOT)))
             .map(c -> c.id() + (c.hp() > 0 ? " · " + c.hp() + " HP" : "")
-                + (c.decorative() ? " · decorativa ou invulnerável"
-                    : c.eligible() ? "" : " · fora do sorteio em terra firme")).toList();
+                + (c.decorative() ? L10n.text(playerRef, "pvp.terrain.status.decorative")
+                    : c.eligible() ? "" : L10n.text(playerRef, "pvp.terrain.status.terrestrial"))).toList();
     }
 
     private List<Field> fields(BsonArray entries) {
         var rows = new ArrayList<Field>();
         switch (tab) {
             case 0 -> {
-                add(rows, draft, "ShapeVariation", "Variação de forma", 0.0);
-                add(rows, draft, "Spacing", "Escala de distribuição", 112);
-                add(rows, draft, "Frequency", "Frequência de ilhas", .8);
-                add(rows, draft, "MinRadius", "Raio mínimo", 10);
-                add(rows, draft, "MaxRadius", "Raio máximo", 42);
-                add(rows, draft, "MinSurfaceY", "Altura mínima", 85);
-                add(rows, draft, "MaxSurfaceY", "Altura máxima", 245);
-                add(rows, draft, "Layers", "Camadas", 2);
-                add(rows, draft, "Thickness", "Espessura", 18);
-                add(rows, draft, "NaturalDistribution", "Distribuição irregular", false);
-                add(rows, draft, "IslandSupportChance", "Chance de coluna rochosa (0 a 1)", 0.0);
-                add(rows, draft, "MinIslandGap", "Folga entre bordas separadas", 7);
-                add(rows, draft, "BridgeRange", "Alcance das pontes (0 = auto)", 0);
-                add(rows, draft, "LakeFrequency", "Chance de lagos", 0.0);
-                add(rows, draft, "LakeWaterfallChance", "Chance de cachoeira por lago (0 a 1)", 0.0);
-                add(rows, draft, "LavaPoolChance", "Chance de poço de lava (0 a 1)", 0.0);
-                add(rows, draft, "LavaFallChance", "Chance de queda por poço (0 a 1)", 0.0);
-                add(rows, draft, "BottomWaterLevel", "Água no fundo (-1 auto, -2 desliga)", -2);
-                add(rows, draft, "OceanRampChance", "Chance de rampa de resgate (0 a 1)", 0.0);
-                add(rows, draft, "OceanRampMaxRise", "Desnível máximo da rampa (blocos)", 28);
-                add(rows, draft, "LightSpacing", "Distância das luzes (0 desliga)", 0);
-                add(rows, draft, "LightRegionSize", "Tamanho das regiões de luz (0 desliga)", 0);
-                add(rows, draft, "DarkRegionChance", "Chance de região sem luz gerada (0 a 1)", .18);
-                add(rows, draft, "BrightRegionChance", "Chance de região com mais luz (0 a 1)", .25);
-                add(rows, draft, "LightBlock", "Bloco luminoso", "Rock_Crystal_Blue_Block");
-                add(rows, draft, "LightVariants", "Outras luzes (IDs com vírgulas)", "");
-                add(rows, draft, "RockFrequency", "Frequência de afloramentos", 0.0);
-                add(rows, draft, "BridgeWidth", "Largura das pontes", 3);
-                add(rows, draft, "ConnectIslands", "Conectar ilhas", false);
-                add(rows, draft, "ConnectLayers", "Conectar camadas", true);
-                add(rows, draft, "BaseBlock", "Bloco da base", "Rock_Stone");
-                add(rows, draft, "SurfaceBlock", "Bloco de superfícies amplas", "Soil_Grass");
-                add(rows, draft, "BridgeBlock", "Bloco das pontes", "Wood_Softwood_Planks");
-                add(rows, draft, "BridgeStairsBlock", "Degraus das pontes", "");
-                add(rows, draft, "NativeWorldStructure", "WorldStructure nativa (vazio desliga)", "");
-                add(rows, draft, "NativeBiomeSurface", "Usar piso dos biomas nas planícies", false);
-                add(rows, draft, "Environment", "Ambiente", "Env_PvP_Islands");
-                add(rows, draft, "Tint", "Tonalidade", "#79A05B");
-                add(rows, rulesDraft, "SpawnRadius", "Distância máxima no início (blocos)", PvPConfig.DEFAULT_SPAWN_RADIUS);
-                add(rows, rulesDraft, "RespawnRadius", "Raio de renascimento (blocos)", PvPConfig.DEFAULT_SPAWN_RADIUS);
+                add(rows, draft, "ShapeVariation", "pvp.terrain.field.ShapeVariation", 0.0);
+                add(rows, draft, "Spacing", "pvp.terrain.field.Spacing", 112);
+                add(rows, draft, "Frequency", "pvp.terrain.field.Frequency", .8);
+                add(rows, draft, "MinRadius", "pvp.terrain.field.MinRadius", 10);
+                add(rows, draft, "MaxRadius", "pvp.terrain.field.MaxRadius", 42);
+                add(rows, draft, "MinSurfaceY", "pvp.terrain.field.MinSurfaceY", 85);
+                add(rows, draft, "MaxSurfaceY", "pvp.terrain.field.MaxSurfaceY", 245);
+                add(rows, draft, "Layers", "pvp.terrain.field.Layers", 2);
+                add(rows, draft, "Thickness", "pvp.terrain.field.Thickness", 18);
+                add(rows, draft, "NaturalDistribution", "pvp.terrain.field.NaturalDistribution", false);
+                add(rows, draft, "IslandSupportChance", "pvp.terrain.field.IslandSupportChance", 0.0);
+                add(rows, draft, "MinIslandGap", "pvp.terrain.field.MinIslandGap", 7);
+                add(rows, draft, "BridgeRange", "pvp.terrain.field.BridgeRange", 0);
+                add(rows, draft, "LakeFrequency", "pvp.terrain.field.LakeFrequency", 0.0);
+                add(rows, draft, "LakeWaterfallChance", "pvp.terrain.field.LakeWaterfallChance", 0.0);
+                add(rows, draft, "LavaPoolChance", "pvp.terrain.field.LavaPoolChance", 0.0);
+                add(rows, draft, "LavaFallChance", "pvp.terrain.field.LavaFallChance", 0.0);
+                add(rows, draft, "BottomWaterLevel", "pvp.terrain.field.BottomWaterLevel", -2);
+                add(rows, draft, "OceanRampChance", "pvp.terrain.field.OceanRampChance", 0.0);
+                add(rows, draft, "OceanRampMaxRise", "pvp.terrain.field.OceanRampMaxRise", 28);
+                add(rows, draft, "LightSpacing", "pvp.terrain.field.LightSpacing", 0);
+                add(rows, draft, "LightRegionSize", "pvp.terrain.field.LightRegionSize", 0);
+                add(rows, draft, "DarkRegionChance", "pvp.terrain.field.DarkRegionChance", .18);
+                add(rows, draft, "BrightRegionChance", "pvp.terrain.field.BrightRegionChance", .25);
+                add(rows, draft, "LightBlock", "pvp.terrain.field.LightBlock", "Rock_Crystal_Blue_Block");
+                add(rows, draft, "LightVariants", "pvp.terrain.field.LightVariants", "");
+                add(rows, draft, "RockFrequency", "pvp.terrain.field.RockFrequency", 0.0);
+                add(rows, draft, "BridgeWidth", "pvp.terrain.field.BridgeWidth", 3);
+                add(rows, draft, "ConnectIslands", "pvp.terrain.field.ConnectIslands", false);
+                add(rows, draft, "ConnectLayers", "pvp.terrain.field.ConnectLayers", true);
+                add(rows, draft, "BaseBlock", "pvp.terrain.field.BaseBlock", "Rock_Stone");
+                add(rows, draft, "SurfaceBlock", "pvp.terrain.field.SurfaceBlock", "Soil_Grass");
+                add(rows, draft, "BridgeBlock", "pvp.terrain.field.BridgeBlock", "Wood_Softwood_Planks");
+                add(rows, draft, "BridgeStairsBlock", "pvp.terrain.field.BridgeStairsBlock", "");
+                add(rows, draft, "NativeWorldStructure", "pvp.terrain.field.NativeWorldStructure", "");
+                add(rows, draft, "NativeBiomeSurface", "pvp.terrain.field.NativeBiomeSurface", false);
+                add(rows, draft, "Environment", "pvp.terrain.field.Environment", "Env_PvP_Islands");
+                add(rows, draft, "Tint", "pvp.terrain.field.Tint", "#79A05B");
+                add(rows, rulesDraft, "SpawnRadius", "pvp.terrain.field.SpawnRadius", PvPConfig.DEFAULT_SPAWN_RADIUS);
+                add(rows, rulesDraft, "RespawnRadius", "pvp.terrain.field.RespawnRadius", PvPConfig.DEFAULT_SPAWN_RADIUS);
             }
             case 1 -> {
-                add(rows, draft, "NativeTrees", "Usar árvores nativas", true);
-                add(rows, draft, "TreeFrequency", "Frequência de árvores", .35);
-                add(rows, draft, "TreeSpacing", "Espaçamento das árvores", 12);
-                add(rows, draft, "StarterFrequency", "Frequência de recursos iniciais", 0.0);
-                add(rows, draft, "FruitBushFrequency", "Frequência de arbustos com frutas (0 a 1)", .45);
+                add(rows, draft, "NativeTrees", "pvp.terrain.field.NativeTrees", true);
+                add(rows, draft, "TreeFrequency", "pvp.terrain.field.TreeFrequency", .35);
+                add(rows, draft, "TreeSpacing", "pvp.terrain.field.TreeSpacing", 12);
+                add(rows, draft, "StarterFrequency", "pvp.terrain.field.StarterFrequency", 0.0);
+                add(rows, draft, "FruitBushFrequency", "pvp.terrain.field.FruitBushFrequency", .45);
             }
             case 2 -> {
                 var interior = draft.getDocument("Interior");
-                add(rows, interior, "Frequency", "Frequência de interiores", .8);
-                add(rows, interior, "CaveFrequency", "Proporção de cavernas", .35);
-                add(rows, interior, "CaveRoughness", "Irregularidade das câmaras naturais (0 a 1)", 0.0);
-                add(rows, interior, "RoomSpacing", "Espaçamento de salas", 14);
-                add(rows, interior, "RoomFrequency", "Frequência de salas", .75);
-                add(rows, draft, "AdvancedMetals", "Minérios avançados e oficinas de nível 3", false);
-                add(rows, draft, "MazeLootFrequency", "Frequência de saque", 0.0);
-                add(rows, draft, "GliderLootChance", "Chance de planador por pote", 0.02);
-                add(rows, draft, "SurfaceMazeFrequency", "Chance de labirinto elevado", 0.0);
-                add(rows, draft, "MazeOnlyFrequency", "Chance de ilha sem planície", 0.0);
-                add(rows, draft, "MazeSupportChance", "Chance de colunas de alvenaria (0 a 1)", 0.0);
-                add(rows, draft, "MazeFacadeBlock", "Bloco de torres e contrafortes (vazio desliga)", "");
-                add(rows, draft, "MazeLoopChance", "Chance de porta alternativa (0 a 1)", 0.0);
-                add(rows, draft, "MazeGalleries", "Abrir salões centrais nos labirintos", false);
-                add(rows, draft, "MazeSideLadders", "Adicionar escadas laterais aos labirintos", false);
-                add(rows, draft, "MazeParkourChance", "Chance de circuito no telhado (0 a 1)", 0.0);
-                add(rows, draft, "MazeParkourGlider", "Planador no prêmio do circuito", false);
-                add(rows, interior, "LadderBlock", "Bloco de escada", "Furniture_Crude_Ladder");
-                variations(rows, interior.getDocument("Floors"), "Andares");
-                variations(rows, interior.getDocument("CorridorWidth"), "Corredores");
-                variations(rows, interior.getDocument("RoomSize"), "Salas");
+                add(rows, interior, "Frequency", "pvp.terrain.field.interiorFrequency", .8);
+                add(rows, interior, "CaveFrequency", "pvp.terrain.field.CaveFrequency", .35);
+                add(rows, interior, "CaveRoughness", "pvp.terrain.field.CaveRoughness", 0.0);
+                add(rows, interior, "RoomSpacing", "pvp.terrain.field.RoomSpacing", 14);
+                add(rows, interior, "RoomFrequency", "pvp.terrain.field.RoomFrequency", .75);
+                add(rows, draft, "AdvancedMetals", "pvp.terrain.field.AdvancedMetals", false);
+                add(rows, draft, "MazeLootFrequency", "pvp.terrain.field.MazeLootFrequency", 0.0);
+                add(rows, draft, "GliderLootChance", "pvp.terrain.field.GliderLootChance", 0.02);
+                add(rows, draft, "SurfaceMazeFrequency", "pvp.terrain.field.SurfaceMazeFrequency", 0.0);
+                add(rows, draft, "MazeOnlyFrequency", "pvp.terrain.field.MazeOnlyFrequency", 0.0);
+                add(rows, draft, "MazeSupportChance", "pvp.terrain.field.MazeSupportChance", 0.0);
+                add(rows, draft, "MazeFacadeBlock", "pvp.terrain.field.MazeFacadeBlock", "");
+                add(rows, draft, "MazeLoopChance", "pvp.terrain.field.MazeLoopChance", 0.0);
+                add(rows, draft, "MazeGalleries", "pvp.terrain.field.MazeGalleries", false);
+                add(rows, draft, "MazeSideLadders", "pvp.terrain.field.MazeSideLadders", false);
+                add(rows, draft, "MazeParkourChance", "pvp.terrain.field.MazeParkourChance", 0.0);
+                add(rows, draft, "MazeParkourGlider", "pvp.terrain.field.MazeParkourGlider", false);
+                add(rows, interior, "LadderBlock", "pvp.terrain.field.LadderBlock", "Furniture_Crude_Ladder");
+                variations(rows, interior.getDocument("Floors"), "pvp.terrain.variation.floors");
+                variations(rows, interior.getDocument("CorridorWidth"), "pvp.terrain.variation.corridors");
+                variations(rows, interior.getDocument("RoomSize"), "pvp.terrain.variation.rooms");
             }
             case 3 -> {
                 if (entries.isEmpty()) break;
                 var ore = entries.get(entry).asDocument();
-                add(rows, ore, "Block", "Bloco do minério", "Ore_Thorium_Sandstone");
-                add(rows, ore, "Frequency", "Frequência do veio", 0.0);
-                add(rows, ore, "Spacing", "Espaçamento dos veios", 15);
-                add(rows, ore, "MinRadius", "Raio mínimo", 1);
-                add(rows, ore, "MaxRadius", "Raio máximo", 3);
+                add(rows, ore, "Block", "pvp.terrain.field.oreBlock", "Ore_Thorium_Sandstone");
+                add(rows, ore, "Frequency", "pvp.terrain.field.oreFrequency", 0.0);
+                add(rows, ore, "Spacing", "pvp.terrain.field.oreSpacing", 15);
+                add(rows, ore, "MinRadius", "pvp.terrain.field.MinRadius", 1);
+                add(rows, ore, "MaxRadius", "pvp.terrain.field.MaxRadius", 3);
             }
             case 4 -> {
-                add(rows, draft, "ArenaFrequency", "Frequência de arenas", .55);
-                add(rows, draft, "ArenaUndergroundFrequency", "Chance subterrânea", .30);
-                add(rows, draft, "ArenaMinRadius", "Raio mínimo", 5);
-                add(rows, draft, "ArenaMaxRadius", "Raio máximo", 13);
-                add(rows, draft, "ArenaRadiusDeviation", "Desvio do raio", 3.0);
-                add(rows, draft, "ArenaBlock", "Bloco do piso", "Rock_Stone_Brick");
-                add(rows, matchDraft, "Guardians", "Ativar guardiões perto das arenas", false);
-                add(rows, matchDraft, "GuardianChance", "Chance de guardião por arena (0 a 1)", .12);
-                add(rows, matchDraft, "GuardianRole", "Criatura do encontro", "Skeleton_Fighter");
-                add(rows, matchDraft, "GuardianItem", "Saque dividido por dano", "Ingredient_Scraps");
-                add(rows, matchDraft, "GuardianCount", "Quantidade total do saque do guardião", 12);
-                add(rows, matchDraft, "HoldArena", "Rodada de domínio da arena", false);
-                add(rows, matchDraft, "ArenaRelay", "Rodada de entregas na arena", false);
-                add(rows, matchDraft, "ObjectivePoints", "Pontos de vitória do objetivo", 3.0);
-                add(rows, matchDraft, "RelayStages", "Entregas para vencer a rodada", 3);
-                add(rows, rulesDraft, "RaceEnabled", "Ativar corrida até a arena", true);
-                add(rows, rulesDraft, "RaceSeconds", "Duração da rodada da arena", 120);
-                add(rows, rulesDraft, "RaceFirst", "Pontos do 1º lugar", 3);
-                add(rows, rulesDraft, "RaceSecond", "Pontos do 2º lugar", 2);
-                add(rows, rulesDraft, "RaceThird", "Pontos do 3º lugar", 1);
-                add(rows, rulesDraft, "RaceMinDistanceRatio", "Razão mínima entre distâncias", 1.5);
-                add(rows, rulesDraft, "RaceArenaMaxDistance", "Raio máximo para escolher arena", 0);
-                add(rows, rulesDraft, "RaceFrontEffect", "Efeito de abate para a metade da frente", false);
-                add(rows, rulesDraft, "RaceBackEffect", "Efeito de morte para a metade de trás", false);
+                add(rows, draft, "ArenaFrequency", "pvp.terrain.field.ArenaFrequency", .55);
+                add(rows, draft, "ArenaUndergroundFrequency", "pvp.terrain.field.ArenaUndergroundFrequency", .30);
+                add(rows, draft, "ArenaMinRadius", "pvp.terrain.field.ArenaMinRadius", 5);
+                add(rows, draft, "ArenaMaxRadius", "pvp.terrain.field.ArenaMaxRadius", 13);
+                add(rows, draft, "ArenaRadiusDeviation", "pvp.terrain.field.ArenaRadiusDeviation", 3.0);
+                add(rows, draft, "ArenaBlock", "pvp.terrain.field.ArenaBlock", "Rock_Stone_Brick");
+                add(rows, matchDraft, "Guardians", "pvp.terrain.field.Guardians", false);
+                add(rows, matchDraft, "GuardianChance", "pvp.terrain.field.GuardianChance", .12);
+                add(rows, matchDraft, "GuardianRole", "pvp.terrain.field.GuardianRole", "Skeleton_Fighter");
+                add(rows, matchDraft, "GuardianItem", "pvp.terrain.field.GuardianItem", "Ingredient_Scraps");
+                add(rows, matchDraft, "GuardianCount", "pvp.terrain.field.GuardianCount", 12);
+                add(rows, matchDraft, "HoldArena", "pvp.terrain.field.HoldArena", false);
+                add(rows, matchDraft, "ArenaRelay", "pvp.terrain.field.ArenaRelay", false);
+                add(rows, matchDraft, "ObjectivePoints", "pvp.terrain.field.ObjectivePoints", 3.0);
+                add(rows, matchDraft, "RelayStages", "pvp.terrain.field.RelayStages", 3);
+                add(rows, rulesDraft, "RaceEnabled", "pvp.terrain.field.RaceEnabled", true);
+                add(rows, rulesDraft, "RaceSeconds", "pvp.terrain.field.RaceSeconds", 120);
+                add(rows, rulesDraft, "RaceFirst", "pvp.terrain.field.RaceFirst", 3);
+                add(rows, rulesDraft, "RaceSecond", "pvp.terrain.field.RaceSecond", 2);
+                add(rows, rulesDraft, "RaceThird", "pvp.terrain.field.RaceThird", 1);
+                add(rows, rulesDraft, "RaceMinDistanceRatio", "pvp.terrain.field.RaceMinDistanceRatio", 1.5);
+                add(rows, rulesDraft, "RaceArenaMaxDistance", "pvp.terrain.field.RaceArenaMaxDistance", 0);
+                add(rows, rulesDraft, "RaceFrontEffect", "pvp.terrain.field.RaceFrontEffect", false);
+                add(rows, rulesDraft, "RaceBackEffect", "pvp.terrain.field.RaceBackEffect", false);
             }
             case 5 -> {
                 if (entries.isEmpty()) break;
                 var bench = entries.get(entry).asDocument();
-                add(rows, bench, "Block", "Bloco da mesa", "Bench_Tannery");
-                add(rows, bench, "Frequency", "Frequência da mesa", 0.0);
-                add(rows, bench, "MinDistance", "Distância mínima", 96);
-                add(rows, bench, "MinTier", "Nível mínimo da mesa", 1);
-                add(rows, bench, "MaxTier", "Nível máximo da mesa", 1);
-                add(rows, bench, "Radius", "Raio da zona", 6);
-                add(rows, bench, "FloorBlock", "Bloco do piso", "Rock_Stone_Cobble");
+                add(rows, bench, "Block", "pvp.terrain.field.benchBlock", "Bench_Tannery");
+                add(rows, bench, "Frequency", "pvp.terrain.field.benchFrequency", 0.0);
+                add(rows, bench, "MinDistance", "pvp.terrain.field.MinDistance", 96);
+                add(rows, bench, "MinTier", "pvp.terrain.field.MinTier", 1);
+                add(rows, bench, "MaxTier", "pvp.terrain.field.MaxTier", 1);
+                add(rows, bench, "Radius", "pvp.terrain.field.Radius", 6);
+                add(rows, bench, "FloorBlock", "pvp.terrain.field.FloorBlock", "Rock_Stone_Cobble");
             }
             case 6 -> {
-                add(rows, rulesDraft, "CreatureDistance", "Distância mínima da fauna", 28);
-                add(rows, rulesDraft, "CreaturePointsHp", "HP por ponto de abate", 100);
-                draft.putIfAbsent("Fauna", new BsonDocument());
-                var fauna = draft.getDocument("Fauna");
-                add(rows, fauna, "SpawnSeconds", "Intervalo de tentativa (segundos)", IslandFauna.INTERVAL);
-                add(rows, fauna, "RegionSize", "Tamanho das regiões (0 desliga)", 0);
-                add(rows, fauna, "HostileChance", "Chance de região hostil (0 a 1)", .4);
-                add(rows, fauna, "HunterChance", "Chance de caçador adicional (0 a 1)", IslandFauna.HUNTER_CHANCE);
-                add(rows, fauna, "CalmRoles", "Criaturas tranquilas (IDs com vírgulas)", IslandFauna.CALM);
-                add(rows, fauna, "HostileRoles", "Criaturas hostis (IDs com vírgulas)", IslandFauna.HOSTILE);
+                add(rows, rulesDraft, "CreatureDistance", "pvp.terrain.field.CreatureDistance", 28);
+                add(rows, rulesDraft, "CreaturePointsHp", "pvp.terrain.field.CreaturePointsHp", 100);
+                draft.putIfAbsent("pvp.terrain.tab.wildlife", new BsonDocument());
+                var fauna = draft.getDocument("pvp.terrain.tab.wildlife");
+                add(rows, fauna, "SpawnSeconds", "pvp.terrain.field.SpawnSeconds", IslandFauna.INTERVAL);
+                add(rows, fauna, "RegionSize", "pvp.terrain.field.RegionSize", 0);
+                add(rows, fauna, "HostileChance", "pvp.terrain.field.HostileChance", .4);
+                add(rows, fauna, "HunterChance", "pvp.terrain.field.HunterChance", IslandFauna.HUNTER_CHANCE);
+                add(rows, fauna, "CalmRoles", "pvp.terrain.field.CalmRoles", IslandFauna.CALM);
+                add(rows, fauna, "HostileRoles", "pvp.terrain.field.HostileRoles", IslandFauna.HOSTILE);
                 fauna.putIfAbsent("Hunter", new BsonDocument());
                 var hunter = fauna.getDocument("Hunter");
-                add(rows, hunter, "MinHealth", "Caçador · vida base mínima", HunterSettings.HEALTH_MIN);
-                add(rows, hunter, "MaxHealth", "Caçador · vida base máxima", HunterSettings.HEALTH_MAX);
-                add(rows, hunter, "MinMeleeDamage", "Caçador · dano corpo a corpo mínimo", HunterSettings.MELEE_MIN);
-                add(rows, hunter, "MaxMeleeDamage", "Caçador · dano corpo a corpo máximo", HunterSettings.MELEE_MAX);
-                add(rows, hunter, "MinRangedDamage", "Caçador · dano de arco mínimo", HunterSettings.RANGED_MIN);
-                add(rows, hunter, "MaxRangedDamage", "Caçador · dano de arco máximo", HunterSettings.RANGED_MAX);
-                add(rows, hunter, "MinArmorPieces", "Caçador · mínimo de peças de armadura", HunterSettings.ARMOR_MIN);
-                add(rows, hunter, "MaxArmorPieces", "Caçador · máximo de peças de armadura", HunterSettings.ARMOR_MAX);
-                add(rows, hunter, "DaggerChance", "Caçador · chance de adagas (0 a 1)", HunterSettings.DAGGER_CHANCE);
-                add(rows, hunter, "ShieldChance", "Caçador · chance de escudo (0 a 1)", HunterSettings.SHIELD_CHANCE);
-                add(rows, hunter, "CombatSpeedChance", "Chance de cadência (0 a 1)", HunterSettings.COMBAT_SPEED_CHANCE);
-                add(rows, hunter, "MinCombatSpeedPercent", "Caçador · cadência mín. (%)", 0);
-                add(rows, hunter, "MaxCombatSpeedPercent", "Caçador · cadência máx. (%)", 0);
-                add(rows, hunter, "Swords", "Espadas dos caçadores", HunterSettings.SWORDS);
-                add(rows, hunter, "Daggers", "Adagas dos caçadores", HunterSettings.DAGGERS);
-                add(rows, hunter, "Bows", "Arcos curtos dos caçadores", HunterSettings.BOWS);
-                add(rows, hunter, "Shields", "Escudos dos caçadores", HunterSettings.SHIELDS);
-                add(rows, hunter, "Armor", "Armaduras dos caçadores", HunterSettings.ARMOR);
+                add(rows, hunter, "MinHealth", "pvp.terrain.field.MinHealth", HunterSettings.HEALTH_MIN);
+                add(rows, hunter, "MaxHealth", "pvp.terrain.field.MaxHealth", HunterSettings.HEALTH_MAX);
+                add(rows, hunter, "MinMeleeDamage", "pvp.terrain.field.MinMeleeDamage", HunterSettings.MELEE_MIN);
+                add(rows, hunter, "MaxMeleeDamage", "pvp.terrain.field.MaxMeleeDamage", HunterSettings.MELEE_MAX);
+                add(rows, hunter, "MinRangedDamage", "pvp.terrain.field.MinRangedDamage", HunterSettings.RANGED_MIN);
+                add(rows, hunter, "MaxRangedDamage", "pvp.terrain.field.MaxRangedDamage", HunterSettings.RANGED_MAX);
+                add(rows, hunter, "MinArmorPieces", "pvp.terrain.field.MinArmorPieces", HunterSettings.ARMOR_MIN);
+                add(rows, hunter, "MaxArmorPieces", "pvp.terrain.field.MaxArmorPieces", HunterSettings.ARMOR_MAX);
+                add(rows, hunter, "DaggerChance", "pvp.terrain.field.DaggerChance", HunterSettings.DAGGER_CHANCE);
+                add(rows, hunter, "ShieldChance", "pvp.terrain.field.ShieldChance", HunterSettings.SHIELD_CHANCE);
+                add(rows, hunter, "CombatSpeedChance", "pvp.terrain.field.CombatSpeedChance", HunterSettings.COMBAT_SPEED_CHANCE);
+                add(rows, hunter, "MinCombatSpeedPercent", "pvp.terrain.field.MinCombatSpeedPercent", 0);
+                add(rows, hunter, "MaxCombatSpeedPercent", "pvp.terrain.field.MaxCombatSpeedPercent", 0);
+                add(rows, hunter, "Swords", "pvp.terrain.field.Swords", HunterSettings.SWORDS);
+                add(rows, hunter, "Daggers", "pvp.terrain.field.Daggers", HunterSettings.DAGGERS);
+                add(rows, hunter, "Bows", "pvp.terrain.field.Bows", HunterSettings.BOWS);
+                add(rows, hunter, "Shields", "pvp.terrain.field.Shields", HunterSettings.SHIELDS);
+                add(rows, hunter, "Armor", "pvp.terrain.field.Armor", HunterSettings.ARMOR);
             }
             case 7 -> {
-                add(rows, matchDraft, "Hunts", "Ativar contratos pessoais de caça", false);
-                add(rows, matchDraft, "HuntKills", "Abates do contrato", 3);
-                add(rows, matchDraft, "HuntItem", "ID do item de recompensa", "PvP_Potion_Speed");
-                add(rows, matchDraft, "HuntItemCount", "Quantidade de itens (0 desliga)", 2);
-                add(rows, matchDraft, "HuntLoot", "Sortear saque extra da criatura", false);
-                add(rows, matchDraft, "HuntPoints", "Pontos de vitória do contrato", 0.0);
+                add(rows, matchDraft, "Hunts", "pvp.terrain.field.Hunts", false);
+                add(rows, matchDraft, "HuntKills", "pvp.terrain.field.HuntKills", 3);
+                add(rows, matchDraft, "HuntItem", "pvp.terrain.field.HuntItem", "PvP_Potion_Speed");
+                add(rows, matchDraft, "HuntItemCount", "pvp.terrain.field.HuntItemCount", 2);
+                add(rows, matchDraft, "HuntLoot", "pvp.terrain.field.HuntLoot", false);
+                add(rows, matchDraft, "HuntPoints", "pvp.terrain.field.HuntPoints", 0.0);
                 draft.putIfAbsent("PotionLoot", new BsonDocument());
                 var potions = draft.getDocument("PotionLoot");
-                add(rows, potions, "StarterTorchChance", "Chance de tochas em suprimentos (0 a 1)", 0.0);
-                add(rows, potions, "MazeTorchChance", "Chance de tochas no labirinto (0 a 1)", 0.0);
-                add(rows, potions, "HookshotChance", "Chance de gancho por pote de labirinto (0 a 1)", 0.0);
-                add(rows, potions, "RuneChance", "Chance de runa por pote de labirinto (0 a 1)", 0.0);
-                add(rows, potions, "RuneShardChance", "Chance de fragmentos por pote de labirinto (0 a 1)", 0.0);
-                add(rows, potions, "BuildingMaterialChance", "Chance de blocos de construção por pote", 0.0);
-                add(rows, potions, "AdvancedMaterialChance", "Chance base de materiais avançados por pote", 0.0);
+                add(rows, potions, "StarterTorchChance", "pvp.terrain.field.StarterTorchChance", 0.0);
+                add(rows, potions, "MazeTorchChance", "pvp.terrain.field.MazeTorchChance", 0.0);
+                add(rows, potions, "HookshotChance", "pvp.terrain.field.HookshotChance", 0.0);
+                add(rows, potions, "RuneChance", "pvp.terrain.field.RuneChance", 0.0);
+                add(rows, potions, "RuneShardChance", "pvp.terrain.field.RuneShardChance", 0.0);
+                add(rows, potions, "BuildingMaterialChance", "pvp.terrain.field.BuildingMaterialChance", 0.0);
+                add(rows, potions, "AdvancedMaterialChance", "pvp.terrain.field.AdvancedMaterialChance", 0.0);
                 double advanced = potions.getNumber("AdvancedMaterialChance", new BsonDouble(0)).doubleValue();
-                add(rows, potions, "MediumLeatherChance", "Chance de couro médio por pote (0 a 1)",
+                add(rows, potions, "MediumLeatherChance", "pvp.terrain.field.MediumLeatherChance",
                     PotionLoot.legacyLeatherChance(advanced));
-                add(rows, potions, "RuneShardCount", "Quantidade de fragmentos por saque", 2);
-                add(rows, potions, "TorchCount", "Tochas por saque", 4);
-                add(rows, potions, "Chance", "Chance de poção por pote (0 a 1)", PotionLoot.DEFAULT_CHANCE);
+                add(rows, potions, "RuneShardCount", "pvp.terrain.field.RuneShardCount", 2);
+                add(rows, potions, "TorchCount", "pvp.terrain.field.TorchCount", 4);
+                add(rows, potions, "Chance", "pvp.terrain.field.Chance", PotionLoot.DEFAULT_CHANCE);
                 for (var potion : PotionLoot.Potion.values()) {
-                    add(rows, potions, potion.key(), "Peso • " + potion.label(), potion.defaultWeight());
+                    add(rows, potions, potion.key(), "pvp.terrain.potion." + potion.key(), potion.defaultWeight());
                 }
             }
             case 8 -> {
-                add(rows, matchDraft, "TeamMode", "Times (OFF, AUTO, CHOICE)", "OFF");
-                add(rows, matchDraft, "TeamCount", "Quantidade de times", 2);
-                add(rows, matchDraft, "TeamMean", "Usar média dos pontos do time", false);
-                add(rows, matchDraft, "TeamArena", "Arena por time (INDIVIDUAL, BEST, SUM)", "INDIVIDUAL");
+                add(rows, matchDraft, "TeamMode", "pvp.terrain.field.TeamMode", "OFF");
+                add(rows, matchDraft, "TeamCount", "pvp.terrain.field.TeamCount", 2);
+                add(rows, matchDraft, "TeamMean", "pvp.terrain.field.TeamMean", false);
+                add(rows, matchDraft, "TeamArena", "pvp.terrain.field.TeamArena", "INDIVIDUAL");
             }
             case 9 -> {
-                add(rows, matchDraft, "BotHookshot", "Bots usam Hookshot quando têm um gancho", true);
-                add(rows, matchDraft, "BotRanged", "Bots usam arcos e munição", true);
-                add(rows, matchDraft, "BotMining", "Bots mineram veios com picaretas", true);
-                add(rows, matchDraft, "BotGlider", "Bots usam planadores em descidas", true);
-                add(rows, matchDraft, "BotBuilding", "Bots colocam blocos para vencer obstáculos", true);
-                add(rows, matchDraft, "BotCount", "Quantidade de bots (0 desliga)", 0);
-                add(rows, matchDraft, "BotDifficulty", "Dificuldade dos bots (1 a 10)", 3);
-                add(rows, matchDraft, "BotAggression", "Agressividade dos bots (0 a 100)", 50);
-                add(rows, matchDraft, "BotAttackBias", "Preferência por ataque dos bots (0 a 100)", 50);
-                add(rows, matchDraft, "HuntersTargetBots", "Caçadores também atacam bots jogadores", false);
-                add(rows, matchDraft, "BotHealthPercent", "Bots jogadores · ajuste de vida (%)", 0);
-                add(rows, matchDraft, "BotDamagePercent", "Bots jogadores · ajuste de dano (%)", 0);
-                add(rows, matchDraft, "BotSpeedPercent", "Deslocamento dos bots (%)", 0);
-                add(rows, matchDraft, "BotCombatSpeedPercent", "Cadência dos bots (%)", 0);
-                add(rows, matchDraft, "BotCombatLog", "Registrar combates dos bots no servidor", false);
+                add(rows, matchDraft, "BotHookshot", "pvp.terrain.field.BotHookshot", true);
+                add(rows, matchDraft, "BotRanged", "pvp.terrain.field.BotRanged", true);
+                add(rows, matchDraft, "BotMining", "pvp.terrain.field.BotMining", true);
+                add(rows, matchDraft, "BotGlider", "pvp.terrain.field.BotGlider", true);
+                add(rows, matchDraft, "BotBuilding", "pvp.terrain.field.BotBuilding", true);
+                add(rows, matchDraft, "BotCount", "pvp.terrain.field.BotCount", 0);
+                add(rows, matchDraft, "BotDifficulty", "pvp.terrain.field.BotDifficulty", 3);
+                add(rows, matchDraft, "BotAggression", "pvp.terrain.field.BotAggression", 50);
+                add(rows, matchDraft, "BotAttackBias", "pvp.terrain.field.BotAttackBias", 50);
+                add(rows, matchDraft, "HuntersTargetBots", "pvp.terrain.field.HuntersTargetBots", false);
+                add(rows, matchDraft, "BotHealthPercent", "pvp.terrain.field.BotHealthPercent", 0);
+                add(rows, matchDraft, "BotDamagePercent", "pvp.terrain.field.BotDamagePercent", 0);
+                add(rows, matchDraft, "BotSpeedPercent", "pvp.terrain.field.BotSpeedPercent", 0);
+                add(rows, matchDraft, "BotCombatSpeedPercent", "pvp.terrain.field.BotCombatSpeedPercent", 0);
+                add(rows, matchDraft, "BotCombatLog", "pvp.terrain.field.BotCombatLog", false);
             }
             case 10 -> {
-                add(rows, rulesDraft, "VictoryMode", "Modo de vitória", "COMBINED");
-                add(rows, rulesDraft, "VictoryScore", "Meta de vitória", 10);
-                add(rows, matchDraft, "StartingHatchet", "Começar com machado de madeira", true);
-                add(rows, matchDraft, "StartingWeapons", "Começar com armas básicas", true);
-                add(rows, matchDraft, "StartingSwordAndShield", "Usar espada e escudo no lugar das adagas", false);
-                add(rows, rulesDraft, "CountNonPlayerKills", "Pontuar abates de criaturas", true);
-                add(rows, rulesDraft, "CountNonPlayerDeaths", "Registrar mortes por criaturas", true);
-                add(rows, rulesDraft, "SubtractDeaths", "Subtrair mortes do total", false);
-                add(rows, matchDraft, "Vendors", "Ativar mercadores nas oficinas", false);
-                add(rows, matchDraft, "VendorChance", "Chance de mercador por oficina (0 a 1)", .4);
-                add(rows, rulesDraft, "EffectsByScore", "Calcular efeitos pela pontuação", false);
-                add(rows, rulesDraft, "AllowNegativeScore", "Permitir total negativo", true);
-                add(rows, rulesDraft, "EffectPlayerKills", "Aplicar efeito por abater jogador", true);
-                add(rows, rulesDraft, "EffectEntityKills", "Aplicar efeito por abater criatura", false);
-                add(rows, rulesDraft, "EffectPlayerDeaths", "Aplicar efeito por morte PvP", true);
-                add(rows, rulesDraft, "EffectEntityDeaths", "Aplicar efeito por morte por criatura", false);
-                add(rows, rulesDraft, "KillHealthPercent", "Vida por abate (%)", 0.0);
-                add(rows, rulesDraft, "KillDamagePercent", "Dano por abate (%)", 0.0);
-                add(rows, rulesDraft, "DeathHealthPercent", "Vida por morte (%)", 0.0);
-                add(rows, rulesDraft, "DeathDamagePercent", "Dano por morte (%)", 0.0);
-                add(rows, rulesDraft, "ScoreHealthPercent", "Vida por ponto (%)", 0.0);
-                add(rows, rulesDraft, "ScoreDamagePercent", "Dano por ponto (%)", 0.0);
+                add(rows, rulesDraft, "VictoryMode", "pvp.terrain.field.VictoryMode", "COMBINED");
+                add(rows, rulesDraft, "VictoryScore", "pvp.terrain.field.VictoryScore", 10);
+                add(rows, matchDraft, "StartingHatchet", "pvp.terrain.field.StartingHatchet", true);
+                add(rows, matchDraft, "StartingWeapons", "pvp.terrain.field.StartingWeapons", true);
+                add(rows, matchDraft, "StartingSwordAndShield", "pvp.terrain.field.StartingSwordAndShield", false);
+                add(rows, rulesDraft, "CountNonPlayerKills", "pvp.terrain.field.CountNonPlayerKills", true);
+                add(rows, rulesDraft, "CountNonPlayerDeaths", "pvp.terrain.field.CountNonPlayerDeaths", true);
+                add(rows, rulesDraft, "SubtractDeaths", "pvp.terrain.field.SubtractDeaths", false);
+                add(rows, matchDraft, "Vendors", "pvp.terrain.field.Vendors", false);
+                add(rows, matchDraft, "VendorChance", "pvp.terrain.field.VendorChance", .4);
+                add(rows, rulesDraft, "EffectsByScore", "pvp.terrain.field.EffectsByScore", false);
+                add(rows, rulesDraft, "AllowNegativeScore", "pvp.terrain.field.AllowNegativeScore", true);
+                add(rows, rulesDraft, "EffectPlayerKills", "pvp.terrain.field.EffectPlayerKills", true);
+                add(rows, rulesDraft, "EffectEntityKills", "pvp.terrain.field.EffectEntityKills", false);
+                add(rows, rulesDraft, "EffectPlayerDeaths", "pvp.terrain.field.EffectPlayerDeaths", true);
+                add(rows, rulesDraft, "EffectEntityDeaths", "pvp.terrain.field.EffectEntityDeaths", false);
+                add(rows, rulesDraft, "KillHealthPercent", "pvp.terrain.field.KillHealthPercent", 0.0);
+                add(rows, rulesDraft, "KillDamagePercent", "pvp.terrain.field.KillDamagePercent", 0.0);
+                add(rows, rulesDraft, "DeathHealthPercent", "pvp.terrain.field.DeathHealthPercent", 0.0);
+                add(rows, rulesDraft, "DeathDamagePercent", "pvp.terrain.field.DeathDamagePercent", 0.0);
+                add(rows, rulesDraft, "ScoreHealthPercent", "pvp.terrain.field.ScoreHealthPercent", 0.0);
+                add(rows, rulesDraft, "ScoreDamagePercent", "pvp.terrain.field.ScoreDamagePercent", 0.0);
             }
             case 11 -> {
-                add(rows, draft, "LaunchStations", "Ativar estações de impulso", false);
-                add(rows, draft, "StationFrequency", "Chance de estação por ilha (0 a 1)", .85);
-                add(rows, draft, "LaunchUpward", "Impulso vertical (8 a 56)", 30.0);
-                add(rows, draft, "LaunchForward", "Impulso horizontal (0 a 32)", 16.0);
-                add(rows, draft, "FastTravel", "Ativar viagem rápida entre estações", false);
-                add(rows, draft, "TransitMapMarkers", "Marcar estações e arena ativa no mapa", false);
-                add(rows, draft, "ArenaMapMarkers", "Marcar arenas descobertas no mapa", false);
-                add(rows, draft, "WorkshopMapMarkers", "Marcar mesas de trabalho no mapa", false);
-                add(rows, draft, "Guideposts", "Gerar placas de orientação", false);
-                add(rows, draft, "HookAnchorChance", "Chance de âncoras por ponte (0 a 1)", 0.0);
-                add(rows, draft, "IslandHookAnchorChance", "Chance de âncoras por borda de ilha (0 a 1)", 0.0);
-                add(rows, draft, "HookAnchorSpacing", "Intervalo entre âncoras (8 a 14 blocos)", 12);
-                add(rows, draft, "ShortcutChance", "Chance de atalho de pulos entre ilhas", 0.0);
-                add(rows, draft, "ShortcutGap", "Vão máximo do atalho (blocos)", 72);
-                add(rows, draft, "TravelRange", "Alcance da viagem (blocos)", 480);
-                add(rows, draft, "TravelWait", "Espera para viajar (segundos)", 5);
-                add(rows, draft, "TravelCooldown", "Recarga da viagem (segundos)", 45);
+                add(rows, draft, "LaunchStations", "pvp.terrain.field.LaunchStations", false);
+                add(rows, draft, "StationFrequency", "pvp.terrain.field.StationFrequency", .85);
+                add(rows, draft, "LaunchUpward", "pvp.terrain.field.LaunchUpward", 30.0);
+                add(rows, draft, "LaunchForward", "pvp.terrain.field.LaunchForward", 16.0);
+                add(rows, draft, "FastTravel", "pvp.terrain.field.FastTravel", false);
+                add(rows, draft, "TransitMapMarkers", "pvp.terrain.field.TransitMapMarkers", false);
+                add(rows, draft, "ArenaMapMarkers", "pvp.terrain.field.ArenaMapMarkers", false);
+                add(rows, draft, "WorkshopMapMarkers", "pvp.terrain.field.WorkshopMapMarkers", false);
+                add(rows, draft, "Guideposts", "pvp.terrain.field.Guideposts", false);
+                add(rows, draft, "HookAnchorChance", "pvp.terrain.field.HookAnchorChance", 0.0);
+                add(rows, draft, "IslandHookAnchorChance", "pvp.terrain.field.IslandHookAnchorChance", 0.0);
+                add(rows, draft, "HookAnchorSpacing", "pvp.terrain.field.HookAnchorSpacing", 12);
+                add(rows, draft, "ShortcutChance", "pvp.terrain.field.ShortcutChance", 0.0);
+                add(rows, draft, "ShortcutGap", "pvp.terrain.field.ShortcutGap", 72);
+                add(rows, draft, "TravelRange", "pvp.terrain.field.TravelRange", 480);
+                add(rows, draft, "TravelWait", "pvp.terrain.field.TravelWait", 5);
+                add(rows, draft, "TravelCooldown", "pvp.terrain.field.TravelCooldown", 45);
             }
         }
         return rows;
     }
 
     private static void variations(List<Field> rows, BsonDocument document, String label) {
-        add(rows, document, "Min", label + " — mínimo", 1);
-        add(rows, document, "Max", label + " — máximo", 3);
-        add(rows, document, "Deviation", label + " — desvio", 1.0);
+        add(rows, document, "Min", label + ".min", 1);
+        add(rows, document, "Max", label + ".max", 3);
+        add(rows, document, "Deviation", label + ".deviation", 1.0);
     }
 
     private static void add(List<Field> fields, BsonDocument owner, String key, String label, Object fallback) {

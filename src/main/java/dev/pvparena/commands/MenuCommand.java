@@ -6,7 +6,6 @@ import javax.annotation.Nonnull;
 
 import com.hypixel.hytale.component.Ref;
 import com.hypixel.hytale.component.Store;
-import com.hypixel.hytale.server.core.Message;
 import com.hypixel.hytale.server.core.command.system.AbstractCommand;
 import com.hypixel.hytale.server.core.command.system.CommandContext;
 import com.hypixel.hytale.server.core.entity.entities.Player;
@@ -15,6 +14,7 @@ import com.hypixel.hytale.server.core.universe.PlayerRef;
 import com.hypixel.hytale.server.core.universe.world.World;
 import com.hypixel.hytale.server.core.universe.world.storage.EntityStore;
 
+import dev.pvparena.util.L10n;
 import dev.pvparena.PvPArenaPlugin;
 import dev.pvparena.persistencia.PvPConfig;
 import dev.pvparena.ui.MenuPvP;
@@ -22,7 +22,7 @@ import dev.pvparena.ui.MenuPvP;
 public class MenuCommand extends AbstractCommand {
 
     public MenuCommand() {
-        super("pvp", "Abre o menu do PvP");
+        super("pvp", "server.pvp.command.pvp.description");
     }
 
     @Override
@@ -31,7 +31,7 @@ public class MenuCommand extends AbstractCommand {
         Ref<EntityStore> ref = context.senderAsPlayerRef();
 
         if (ref == null || !ref.isValid()) {
-            context.sendMessage(Message.raw("Este comando só pode ser usado por um jogador."));
+            context.sendMessage(L10n.message("pvp.command.menu.playerOnly"));
             return CompletableFuture.completedFuture(null);
         }
 
@@ -65,7 +65,7 @@ public class MenuCommand extends AbstractCommand {
 
             } catch (Exception e) {
                 e.printStackTrace();
-                context.sendMessage(Message.raw(e.getMessage()));
+                context.sendMessage(L10n.message("pvp.command.menu.openFailed"));
             }
         });
 

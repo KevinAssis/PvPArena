@@ -26,6 +26,7 @@ import com.hypixel.hytale.server.core.command.system.arguments.types.ArgTypes;
 import com.hypixel.hytale.server.core.universe.PlayerRef;
 import com.hypixel.hytale.server.core.universe.world.storage.EntityStore;
 
+import dev.pvparena.util.L10n;
 import dev.pvparena.PvPArenaPlugin;
 import dev.pvparena.persistencia.PvPConfig;
 
@@ -108,7 +109,7 @@ public final class MatchTeams implements Resource<EntityStore> {
             }
         }
         for (var player : players) enroll(player.getUuid(), config);
-        for (var player : players) player.sendMessage(Message.raw("Seu time: " + nameOf(team(player.getUuid())) + "."));
+        for (var player : players) player.sendMessage(L10n.message("pvp.command.team.assigned").param("team", team(player.getUuid())));
     }
 
     public void enroll(UUID id, PvPConfig config) {
@@ -151,10 +152,11 @@ public final class MatchTeams implements Resource<EntityStore> {
     }
 
     public static final class Command extends AbstractCommand {
-        private final RequiredArg<Integer> number = withRequiredArg("numero", "Número do time", ArgTypes.INTEGER);
+        private final RequiredArg<Integer> number = withRequiredArg("numero", "server.pvp.command.arg.teamNumber", ArgTypes.INTEGER);
 
         public Command() {
-            super("pvptime", "Escolhe seu time antes da partida");
+            super("pvptime", "server.pvp.command.pvptime.description");
+            addAliases("pvpteam");
             requireNoPermission();
         }
 
@@ -170,12 +172,12 @@ public final class MatchTeams implements Resource<EntityStore> {
                 var player = store.getComponent(ref, PlayerRef.getComponentType());
                 if (player == null) return;
                 if (!"CHOICE".equals(config.extras().teamMode()) || config.iniciado()) {
-                    context.sendMessage(Message.raw("Escolha de time disponível entre partidas no modo CHOICE."));
+                    context.sendMessage(L10n.message("pvp.command.team.unavailable"));
                 } else if (team < 1 || team > config.extras().teamCount()) {
-                    context.sendMessage(Message.raw("Escolha um time entre 1 e " + config.extras().teamCount() + "."));
+                    context.sendMessage(L10n.message("pvp.command.team.range").param("count", config.extras().teamCount()));
                 } else {
                     get(store).choices.put(player.getUuid(), new Member(player.getUuid(), team));
-                    context.sendMessage(Message.raw("Escolha registrada: " + nameOf(team) + "."));
+                    context.sendMessage(L10n.message("pvp.command.team.selected").param("team", team));
                 }
             }, store.getExternalData().getWorld());
         }

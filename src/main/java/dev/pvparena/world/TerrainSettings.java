@@ -16,6 +16,8 @@ import com.hypixel.hytale.codec.ExtraInfo;
 import com.hypixel.hytale.server.core.universe.world.World;
 import com.hypixel.hytale.server.core.universe.world.worldgen.WorldGenLoadException;
 
+import dev.pvparena.util.L10n;
+
 public final class TerrainSettings {
     private TerrainSettings() {}
 
@@ -96,13 +98,14 @@ public final class TerrainSettings {
         ((IslandWorldGenerator) provider(settings).getGenerator()).validateBiomes((int) world.getWorldConfig().getSeed());
     }
 
-    public static List<String> preview(World world, BsonDocument draft) throws WorldGenLoadException {
+    public static List<String> preview(World world, BsonDocument draft, com.hypixel.hytale.server.core.universe.PlayerRef viewer) throws WorldGenLoadException {
         var generator = (IslandWorldGenerator) provider(draft).getGenerator();
         List<String> summary = new ArrayList<>();
         long seed = world.getWorldConfig().getSeed();
         generator.validateBiomes((int) seed);
-        summary.add("Seed " + seed + " · " + (generator.biomes() == null ? "7 × 7 setores" : generator.biomes().id()));
-        summary.addAll(generator.preview((int) seed));
+        summary.add(L10n.text(viewer, "pvp.terrain.preview.header", seed, generator.biomes() == null
+            ? L10n.text(viewer, "pvp.terrain.preview.grid") : generator.biomes().id()));
+        summary.addAll(generator.preview((int) seed, viewer));
         return summary;
     }
 }

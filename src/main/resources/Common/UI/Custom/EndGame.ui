@@ -31,7 +31,7 @@ $C.@PageOverlay {
 
         Label #GameTitle {
             Anchor: (Height: 32, Top: 20, Left: 0, Right: 0);
-            Text: "Fim de Jogo";
+            Text: %server.pvp.ui.endGame.matchOver;
             Style: @TitleStyle;
         }
 
@@ -52,22 +52,22 @@ $C.@PageOverlay {
             Anchor: (Top: 125, Left: 96, Height: 22);
             Label {
                 Anchor: (Left: 10, Width: 112);
-                Text: "Jogador";
+                Text: %server.pvp.ui.endGame.player;
                 Style: (FontSize: 13, TextColor: #AAAAAA, VerticalAlignment: Center);
             }
             Label {
                 Anchor: (Width: 64);
-                Text: "Total";
+                Text: %server.pvp.ui.endGame.total;
                 Style: (FontSize: 13, TextColor: #AAAAAA, HorizontalAlignment: Center, VerticalAlignment: Center);
             }
             Label {
                 Anchor: (Width: 68);
-                Text: "Vida";
+                Text: %server.pvp.ui.endGame.health;
                 Style: (FontSize: 13, TextColor: #AAAAAA, HorizontalAlignment: Center, VerticalAlignment: Center);
             }
             Label {
                 Anchor: (Width: 62);
-                Text: "Dano";
+                Text: %server.pvp.ui.endGame.damage;
                 Style: (FontSize: 13, TextColor: #AAAAAA, HorizontalAlignment: Center, VerticalAlignment: Center);
             }
         }

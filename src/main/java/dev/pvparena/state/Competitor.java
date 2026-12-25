@@ -59,7 +59,7 @@ public record Competitor(UUID id, String name, Ref<EntityStore> ref, PlayerRef p
         return score;
     }
 
-    public void tell(String text) {
-        if (player != null) player.sendMessage(Message.raw(text));
+    public void tell(Message message) {
+        if (player != null) player.sendMessage(message);
     }
 }

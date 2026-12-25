@@ -45,6 +45,7 @@ import com.hypixel.hytale.server.core.universe.world.storage.ChunkStore;
 import com.hypixel.hytale.server.core.universe.world.storage.EntityStore;
 import com.hypixel.hytale.server.core.universe.world.storage.GetChunkFlags;
 
+import dev.pvparena.util.L10n;
 import dev.pvparena.PvPArenaPlugin;
 import dev.pvparena.persistencia.Pontuacao;
 import dev.pvparena.state.GameManager;
@@ -100,14 +101,14 @@ public final class IslandSpawns {
         int radius = GameManager.getConfig(store).spawnRadius();
         selectInitialSites(world, generator, center, radius, players.size()).thenComposeAsync(assigned -> {
             if (assigned.size() != players.size()) {
-                world.sendMessage(Message.raw("Faltam pontos iniciais seguros. Aumente a distância máxima de início."));
+                world.sendMessage(L10n.message("pvp.world.noStarterSites"));
                 return CompletableFuture.completedFuture(false);
             }
             // A search may span multiple ticks. Re-request the selected sections before moving anyone.
             var ready = assigned.stream().map(site -> prepareSite(world, site)).toList();
             return CompletableFuture.allOf(ready.toArray(CompletableFuture[]::new)).thenComposeAsync(ignored -> {
                 if (ready.stream().anyMatch(check -> !check.join()) || assigned.stream().anyMatch(site -> !safe(world, site))) {
-                    world.sendMessage(Message.raw("Um ponto de início deixou de estar seguro. Tente iniciar novamente."));
+                    world.sendMessage(L10n.message("pvp.world.unsafeStarterSite"));
                     return CompletableFuture.completedFuture(false);
                 }
                 var arrivals = new ArrayList<CompletableFuture<Void>>();
@@ -123,7 +124,7 @@ public final class IslandSpawns {
             if (failure != null) {
                 PvPArenaPlugin.instance.getLogger().atWarning().withCause(failure)
                     .log("Falha ao preparar os pontos iniciais em %s", world.getName());
-                world.sendMessage(Message.raw("Não foi possível preparar a chegada de todos os jogadores."));
+                world.sendMessage(L10n.message("pvp.world.arrivalPrepFailed"));
                 return;
             }
             if (ready) begin.run();
@@ -516,8 +517,7 @@ public final class IslandSpawns {
                     arrival = teleport(store, player, site);
                 } else {
                     var playerRef = store.getComponent(player, PlayerRef.getComponentType());
-                    if (playerRef != null) playerRef.sendMessage(Message.raw(
-                        "Sem ponto seguro no raio de renascimento. Retornando ao ponto de chegada do mundo."));
+                    if (playerRef != null) playerRef.sendMessage(L10n.message("pvp.world.respawnFallback"));
                     arrival = GameplayConfig.DEFAULT.getDeathConfig().getRespawnController().respawnPlayer(world, player, store);
                 }
                 return arrival.thenRunAsync(() -> {

@@ -34,6 +34,8 @@ import com.hypixel.hytale.server.core.universe.world.worldgen.IWorldGen;
 import com.hypixel.hytale.server.core.universe.world.worldgen.WorldGenTimingsCollector;
 import com.hypixel.hytale.server.core.universe.world.worldgen.WorldGenLoadException;
 
+import dev.pvparena.util.L10n;
+
 record IslandWorldGenerator(int spacing, double frequency, int minRadius, int maxRadius,
                             int minY, int maxY, int layers, int thickness, int bridgeWidth,
                             int baseBlock, int surfaceBlock, int bridgeBlock, int environment,
@@ -1131,7 +1133,7 @@ record IslandWorldGenerator(int spacing, double frequency, int minRadius, int ma
         };
     }
 
-    List<String> preview(int seed) {
+    List<String> preview(int seed, com.hypixel.hytale.server.core.universe.PlayerRef viewer) {
         List<String> lines = new ArrayList<>();
         int[][] counts = new int[7][7];
         int occupied = 0, arenaCount = 0, benchCount = 0, lakeCount = 0, mazeCount = 0, standaloneCount = 0;
@@ -1162,11 +1164,9 @@ record IslandWorldGenerator(int spacing, double frequency, int minRadius, int ma
             for (int count : countsInRow) row.append(count == 0 ? "·" : count).append("    ");
             lines.add(row.toString().stripTrailing());
         }
-        lines.add("Ilhas " + occupied + "  ·  Arenas " + arenaCount + "  ·  Mesas " + benchCount
-            + "  ·  Lagos " + lakeCount);
-        lines.add("Labirintos elevados " + mazeCount + "  ·  Ilhas sem planície " + standaloneCount
-            + "  ·  Alturas " + low + "-" + high);
-        lines.add("Com colunas naturais " + supportedIslands + "  ·  Com colunas de alvenaria " + supportedMazes);
+        lines.add(L10n.text(viewer, "pvp.terrain.preview.land", occupied, arenaCount, benchCount, lakeCount));
+        lines.add(L10n.text(viewer, "pvp.terrain.preview.mazes", mazeCount, standaloneCount, low, high));
+        lines.add(L10n.text(viewer, "pvp.terrain.preview.supports", supportedIslands, supportedMazes));
         return lines;
     }
 

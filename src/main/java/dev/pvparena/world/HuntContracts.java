@@ -26,13 +26,15 @@ import com.hypixel.hytale.server.core.modules.entity.item.ItemComponent;
 import com.hypixel.hytale.server.core.universe.PlayerRef;
 import com.hypixel.hytale.server.core.universe.world.storage.EntityStore;
 
+import dev.pvparena.util.L10n;
 import dev.pvparena.persistencia.Pontuacao;
 import dev.pvparena.persistencia.PvPConfig;
 import dev.pvparena.state.GameManager;
 
 public final class HuntContracts extends AbstractCommand {
     public HuntContracts() {
-        super("pvpcontrato", "Mostra seu contrato pessoal de caça");
+        super("pvpcontrato", "server.pvp.command.pvpcontrato.description");
+        addAliases("pvpcontract");
         requireNoPermission();
         addSubCommand(new Accept());
         addSubCommand(new Cancel());
@@ -44,9 +46,9 @@ public final class HuntContracts extends AbstractCommand {
             var config = GameManager.getConfig(ref.getStore());
             var score = GameManager.getScore(ref, ref.getStore(), config);
             if (score == null || score.huntTarget().isEmpty()) {
-                context.sendMessage(Message.raw("Consulte /pvpcaca e use /pvpcontrato aceitar <ID> durante a partida."));
+                context.sendMessage(L10n.message("pvp.command.contract.howTo"));
             } else {
-                context.sendMessage(Message.raw("Contrato: " + score.huntTarget() + " · " + score.huntProgress() + "/" + config.extras().huntKills()));
+                context.sendMessage(L10n.message("pvp.command.contract.progress").param("target", score.huntTarget()).param("progress", score.huntProgress()).param("total", config.extras().huntKills()));
             }
         });
     }
@@ -58,10 +60,11 @@ public final class HuntContracts extends AbstractCommand {
     }
 
     private static final class Accept extends AbstractCommand {
-        private final RequiredArg<String> species = withRequiredArg("criatura", "ID exibido no guia de caça", ArgTypes.STRING);
+        private final RequiredArg<String> species = withRequiredArg("criatura", "server.pvp.command.arg.contractCreature", ArgTypes.STRING);
 
         Accept() {
-            super("aceitar", "Aceita um contrato pessoal de caça");
+            super("aceitar", "server.pvp.command.aceitar.description");
+            addAliases("accept");
             requireNoPermission();
         }
 
@@ -72,7 +75,7 @@ public final class HuntContracts extends AbstractCommand {
                 var config = GameManager.getConfig(store);
                 if (!config.iniciado() || !config.extras().hunts()
                     || !(store.getExternalData().getWorld().getChunkStore().getGenerator() instanceof IslandWorldGenerator islands)) {
-                    context.sendMessage(Message.raw("Os contratos estão disponíveis em partidas das ilhas com essa opção ativa."));
+                    context.sendMessage(L10n.message("pvp.command.contract.unavailable"));
                     return;
                 }
                 String id = context.get(species);
@@ -80,29 +83,32 @@ public final class HuntContracts extends AbstractCommand {
                 var creature = IslandCreatures.catalog().stream().filter(c -> c.id().equalsIgnoreCase(id) && c.eligible())
                     .filter(c -> available(config, fauna, c.id())).findFirst().orElse(null);
                 if (creature == null) {
-                    context.sendMessage(Message.raw("A espécie está fora do sorteio atual. Consulte /pvpcaca <ID>."));
+                    context.sendMessage(L10n.message("pvp.command.contract.excluded"));
                     return;
                 }
                 var score = store.ensureAndGetComponent(ref, Pontuacao.getComponentType());
                 if (!java.util.Objects.equals(score.matchId(), config.matchId())) score.reset(config.matchId());
                 if (!score.huntTarget().isEmpty()) {
-                    context.sendMessage(Message.raw("Você já tem um contrato. Use /pvpcontrato para acompanhar ou cancelar."));
+                    context.sendMessage(L10n.message("pvp.command.contract.alreadyActive"));
                     return;
                 }
                 score.huntTarget(creature.id());
                 score.huntProgress(0);
                 var rules = config.extras();
+                PlayerRef viewer = store.getComponent(ref, PlayerRef.getComponentType());
                 String rewards = (rules.huntItemCount() > 0 ? rules.huntItemCount() + " × " + rules.huntItem() + " · " : "")
-                    + (rules.huntLoot() ? "sorteio extra do saque da espécie · " : "")
-                    + GameManager.formatScore(rules.huntPoints()) + " ponto(s) de bônus.";
-                context.sendMessage(Message.raw("Contrato aceito: " + rules.huntKills() + " × " + creature.id() + " · " + rewards));
+                    + (rules.huntLoot() ? L10n.text(viewer, "pvp.command.contract.lootRoll") + " · " : "")
+                    + L10n.text(viewer, "pvp.command.contract.bonusPoints", GameManager.formatScore(rules.huntPoints()));
+                context.sendMessage(L10n.message("pvp.command.contract.accepted")
+                    .param("count", rules.huntKills()).param("creature", creature.id()).param("rewards", rewards));
             });
         }
     }
 
     private static final class Cancel extends AbstractCommand {
         Cancel() {
-            super("cancelar", "Abandona o contrato ativo");
+            super("cancelar", "server.pvp.command.cancelar.description");
+            addAliases("cancel");
             requireNoPermission();
         }
 
@@ -112,12 +118,12 @@ public final class HuntContracts extends AbstractCommand {
                 var store = ref.getStore();
                 var score = GameManager.getScore(ref, store, GameManager.getConfig(store));
                 if (score == null || score.huntTarget().isEmpty()) {
-                    context.sendMessage(Message.raw("Você está sem contrato ativo."));
+                    context.sendMessage(L10n.message("pvp.command.contract.noContract"));
                     return;
                 }
                 score.huntTarget("");
                 score.huntProgress(0);
-                context.sendMessage(Message.raw("Contrato cancelado."));
+                context.sendMessage(L10n.message("pvp.command.contract.canceled"));
             });
         }
     }
@@ -139,7 +145,7 @@ public final class HuntContracts extends AbstractCommand {
         score.huntProgress(progress);
         var player = store.getComponent(ref, PlayerRef.getComponentType());
         if (progress < rules.huntKills()) {
-            if (player != null) player.sendMessage(Message.raw("Contrato de caça: " + progress + "/" + rules.huntKills() + " · " + species));
+            if (player != null) player.sendMessage(L10n.message("pvp.command.contract.kill").param("progress", progress).param("total", rules.huntKills()).param("species", species));
             return;
         }
         score.huntTarget("");
@@ -155,7 +161,7 @@ public final class HuntContracts extends AbstractCommand {
         store.getExternalData().getWorld().execute(() -> {
             if (!ref.isValid() || ref.getStore() != store || !java.util.Objects.equals(match, config.matchId())) return;
             for (ItemStack reward : rewards) give(store, ref, reward);
-            if (player != null) player.sendMessage(Message.raw("Contrato concluído: " + species + "."));
+            if (player != null) player.sendMessage(L10n.message("pvp.command.contract.completed").param("species", species));
         });
     }
 
