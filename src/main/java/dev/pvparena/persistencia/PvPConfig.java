@@ -65,6 +65,7 @@ public class PvPConfig implements Resource<EntityStore> {
     .append(new KeyedCodec<>("CreatureDistance", Codec.INTEGER), PvPConfig::creatureDistance, PvPConfig::creatureDistance).add()
     .append(new KeyedCodec<>("SpawnRadius", Codec.INTEGER), PvPConfig::spawnRadius, PvPConfig::spawnRadius).add()
     .append(new KeyedCodec<>("RespawnRadius", Codec.INTEGER), PvPConfig::respawnRadius, PvPConfig::respawnRadius).add()
+    .append(new KeyedCodec<>("RespawnMinRadius", Codec.INTEGER), PvPConfig::respawnMinRadius, PvPConfig::respawnMinRadius).add()
     .append(new KeyedCodec<>("RaceSeconds", Codec.INTEGER), PvPConfig::raceSeconds, PvPConfig::raceSeconds).add()
     .append(new KeyedCodec<>("RaceFirst", Codec.INTEGER), PvPConfig::raceFirst, PvPConfig::raceFirst).add()
     .append(new KeyedCodec<>("RaceSecond", Codec.INTEGER), PvPConfig::raceSecond, PvPConfig::raceSecond).add()
@@ -109,6 +110,7 @@ public class PvPConfig implements Resource<EntityStore> {
     public static final int DEFAULT_SPAWN_RADIUS = 512;
     private int spawnRadius = DEFAULT_SPAWN_RADIUS;
     private Integer respawnRadius;
+    private int respawnMinRadius;
     private int creatureDistance = 28;
     private int creaturePointsHp = 100;
     private transient float creatureSpawnIn = 8;
@@ -128,6 +130,14 @@ public class PvPConfig implements Resource<EntityStore> {
 
     public void respawnRadius(int blocks) {
         respawnRadius = Math.clamp(blocks, 1, 2048);
+    }
+
+    public int respawnMinRadius() {
+        return Math.min(respawnMinRadius, respawnRadius());
+    }
+
+    public void respawnMinRadius(int blocks) {
+        respawnMinRadius = Math.clamp(blocks, 0, 2048);
     }
 
     public void raceMinDistanceRatio(double ratio) {
@@ -168,6 +178,7 @@ public class PvPConfig implements Resource<EntityStore> {
         raceEnabled = source.raceEnabled;
         spawnRadius = source.spawnRadius;
         respawnRadius = source.respawnRadius;
+        respawnMinRadius = source.respawnMinRadius;
         creatureDistance = source.creatureDistance;
         creaturePointsHp = source.creaturePointsHp;
         raceSeconds = source.raceSeconds;

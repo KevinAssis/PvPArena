@@ -55,6 +55,7 @@ final class TerrainFieldHelp {
             case "Tint" -> "pvp.terrain.help.Tint";
             case "SpawnRadius" -> "pvp.terrain.help.SpawnRadius";
             case "RespawnRadius" -> "pvp.terrain.help.RespawnRadius";
+            case "RespawnMinRadius" -> "pvp.terrain.help.RespawnMinRadius";
             case "TreeFrequency", "FruitBushFrequency" -> "pvp.terrain.help.TreeFrequency";
             case "TreeSpacing" -> "pvp.terrain.help.TreeSpacing";
             case "NativeTrees" -> "pvp.terrain.help.NativeTrees";

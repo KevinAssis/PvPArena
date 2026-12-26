@@ -40,6 +40,9 @@ public final class SettingsProfiles {
             || rules.getInt32("CreatureDistance", new BsonInt32(config.creatureDistance())).getValue() != config.creatureDistance()) {
             throw new IllegalArgumentException("Use distâncias de início e renascimento de 1 a 2048 e distância da fauna de 0 a 256 blocos.");
         }
+        if (rules.getInt32("RespawnMinRadius", new BsonInt32(0)).getValue() != config.respawnMinRadius()) {
+            throw new IllegalArgumentException("A distância mínima de renascimento deve ficar entre zero e a máxima.");
+        }
         if (config.victoryScore() < 1 || config.raceSeconds() < 1 || config.raceSeconds() > 86400
             || config.raceFirst() < 0 || config.raceSecond() < 0 || config.raceThird() < 0
             || config.creaturePointsHp() < 1 || config.creaturePointsHp() > 100000) {
