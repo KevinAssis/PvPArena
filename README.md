@@ -54,6 +54,8 @@ Use a dedicated match world. Starting a match clears the inventories of players 
 | `/pvphunt <creature>` · `/pvpcontract` | Look up creature information and hunting contracts |
 | `/pvplaunch` · `/pvproute` | Launch from a station or travel between stations |
 
+Between matches, open **/pvp → Advanced settings → Islands** to set the minimum and maximum respawn distances in blocks. Both limits apply to humans and bots after death. Distance is measured in 3D from the center of living humans, or from the islands’ starting point if nobody is alive. If the range has no safe spot, humans return to the world spawn and bots retry the search.
+
 Admins with `killnerdado.pvp.resetworld` can edit terrain rules and preview the seed from **Advanced settings**. The editor can export and import named JSON profiles for rules and terrain. Replacing an existing profile requires confirmation. **Regenerate terrain** discards generated chunks in the island instance and rebuilds them using the same seed. Back up builds you want to keep before using it.
 
 For saves using the earlier **PvP** build, close the world, replace the old JAR and enable **PvPArena**. The mod identifier changed from `KillNERDADO:PvP` to `PvPArena:PvPArena`. The world generator, terrain profiles and asset IDs retain their existing names. Newly generated chunks grow native trees that yield logs and fall when the base is cut. Click the transit crystal away from a station to see the closest loaded station’s direction, elevation and distance.
@@ -126,6 +128,8 @@ Baixe o JAR em [GitHub Releases](https://github.com/KevinAssis/PvPArena/releases
 | `/pvptime <número>` · `/pvpvotar` | Escolher o time no modo manual ou votar pelo fim da partida |
 | `/pvpcaca` · `/pvpcontrato` | Consultar criaturas e contratos de caça |
 | `/pvpimpulso` · `/pvprota` | Usar uma estação de impulso ou viajar entre estações |
+
+Entre partidas, abra **/pvp → Configuração avançada → Ilhas** para ajustar as distâncias mínima e máxima de renascimento em blocos. Os dois limites valem para humanos e bots após a morte. A distância é medida em 3D a partir do centro dos humanos vivos ou do ponto inicial das ilhas se ninguém estiver vivo. Se a faixa não tiver um ponto seguro, humanos voltam ao ponto de chegada do mundo e bots repetem a busca.
 
 Administradores com `killnerdado.pvp.resetworld` podem editar o terreno e visualizar a seed em **Configuração avançada**. O editor importa e exporta perfis JSON com regras e terreno. Sobrescrever um perfil existente exige confirmação. **Regerar terreno** descarta os chunks gerados na instância das ilhas e os recria com a mesma seed. Faça uma cópia das construções que quiser preservar antes de usar a opção.
 

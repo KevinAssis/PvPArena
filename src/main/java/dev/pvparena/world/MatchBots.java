@@ -394,7 +394,7 @@ public final class MatchBots implements Resource<EntityStore> {
     private void prepareSpawn(World world, Store<EntityStore> store, Bot bot, PvPConfig config) {
         var matchId = match;
         spawnPending = true;
-        IslandSpawns.findBotSpawn(world, store, bot.number, bot.hasSpawned)
+        IslandSpawns.findBotSpawn(world, store, bot.number, bot.hasSpawned && bot.unloadedInventory == null)
             .whenCompleteAsync((site, failure) -> {
                 if (!Objects.equals(match, matchId)) return;
                 spawnPending = false;

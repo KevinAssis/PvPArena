@@ -564,6 +564,7 @@ public final class TerrainEditor extends InteractiveCustomUIPage<TerrainEditor.D
                 add(rows, draft, "Environment", "pvp.terrain.field.Environment", "Env_PvP_Islands");
                 add(rows, draft, "Tint", "pvp.terrain.field.Tint", "#79A05B");
                 add(rows, rulesDraft, "SpawnRadius", "pvp.terrain.field.SpawnRadius", PvPConfig.DEFAULT_SPAWN_RADIUS);
+                add(rows, rulesDraft, "RespawnMinRadius", "pvp.terrain.field.RespawnMinRadius", 0);
                 add(rows, rulesDraft, "RespawnRadius", "pvp.terrain.field.RespawnRadius", PvPConfig.DEFAULT_SPAWN_RADIUS);
             }
             case 1 -> {

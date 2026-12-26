@@ -176,7 +176,7 @@ public final class IslandSpawns {
         var match = config.matchId();
         store.ensureAndGetComponent(ref, Pontuacao.getComponentType()).reset(match);
         giveStartingItems(store, ref);
-        locate(world, generator, store, ref).thenAcceptAsync(site -> {
+        locate(world, generator, store, ref, false).thenAcceptAsync(site -> {
             if (site != null && ref.isValid() && config.iniciado() && Objects.equals(match, config.matchId())) {
                 teleport(store, ref, site);
             }
@@ -274,9 +274,17 @@ public final class IslandSpawns {
     }
 
     private static Search search(World world, IslandWorldGenerator generator, Vector3dc center, double radius) {
+        return search(world, generator, center, 0, radius);
+    }
+
+    private static Search search(World world, IslandWorldGenerator generator, Vector3dc center,
+                                 double minimum, double maximum) {
         var sites = generator.spawnSites((int) world.getWorldConfig().getSeed(),
-            center.x(), center.z(), (int) Math.ceil(radius));
-        sites.removeIf(site -> distanceSquared(site, center) > radius * radius);
+            center.x(), center.z(), (int) Math.ceil(maximum + .5));
+        sites.removeIf(site -> {
+            double squared = distanceSquared(site, center);
+            return squared < minimum * minimum || squared > maximum * maximum;
+        });
         return new Search(world, center, sites);
     }
 
@@ -341,6 +349,7 @@ public final class IslandSpawns {
 
     static CompletableFuture<Site> findBotSpawn(World world, Store<EntityStore> store, int number, boolean respawn) {
         var generator = (IslandWorldGenerator) world.getChunkStore().getGenerator();
+        if (respawn) return locate(world, generator, store, null, true);
         var anchors = world.getPlayerRefs().stream().map(PlayerRef::getReference)
             .filter(ref -> ref != null && ref.isValid() && ref.getStore() == store
                 && store.getComponent(ref, DeathComponent.getComponentType()) == null)
@@ -350,7 +359,7 @@ public final class IslandSpawns {
         if (anchors.isEmpty()) return CompletableFuture.completedFuture(null);
         var anchor = anchors.get(Math.floorMod(number - 1, anchors.size()));
         var config = GameManager.getConfig(store);
-        int radius = Math.min(80, respawn ? config.respawnRadius() : config.spawnRadius());
+        int radius = Math.min(80, config.spawnRadius());
         var search = search(world, generator, anchor, radius);
         // Split gathering routes before the first cache. Keep the configured radius and
         // surface preference, even when the first bot has already activated a chunk.
@@ -470,15 +479,17 @@ public final class IslandSpawns {
     }
 
     private static CompletableFuture<Site> locate(World world, IslandWorldGenerator generator, Store<EntityStore> store,
-                                                   Ref<EntityStore> player) {
-        if (!player.isValid() || !world.isAlive() || IslandTerrainReset.isRunning(world)) {
+                                                   Ref<EntityStore> player, boolean afterDeath) {
+        if ((player != null && !player.isValid()) || !world.isAlive() || IslandTerrainReset.isRunning(world)) {
             return CompletableFuture.completedFuture(null);
         }
         Vector3d center = midpoint(world, store, player);
-        int radius = GameManager.getConfig(store).respawnRadius();
-        var search = search(world, generator, center, radius);
+        var config = GameManager.getConfig(store);
+        int radius = config.respawnRadius();
+        int minimum = afterDeath ? config.respawnMinRadius() : 0;
+        var search = search(world, generator, center, minimum, radius);
         double angle = ThreadLocalRandom.current().nextDouble(Math.TAU);
-        double offset = Math.min(112, radius * .75);
+        double offset = Math.max(minimum, Math.min(112, radius * .75));
         var preferred = new Vector3d(center).add(Math.cos(angle) * offset, 0, Math.sin(angle) * offset);
         return search.next(search.nearest(preferred), site -> true);
     }
@@ -497,7 +508,7 @@ public final class IslandSpawns {
         private CompletableFuture<Void> respawnAt(World world, IslandWorldGenerator generator,
                                                    Ref<EntityStore> player) {
             var store = world.getEntityStore().getStore();
-            return locate(world, generator, store, player).handleAsync((site, failure) -> {
+            return locate(world, generator, store, player, true).handleAsync((site, failure) -> {
                 if (failure != null) {
                     PvPArenaPlugin.instance.getLogger().atWarning().withCause(failure)
                         .log("Falha ao preparar o renascimento em %s", world.getName());
@@ -513,7 +524,7 @@ public final class IslandSpawns {
                         CompletableFuture.delayedExecutor(1, TimeUnit.SECONDS, world));
                 }
                 CompletableFuture<Void> arrival;
-                if (site != null && safe(world, site)) {
+                if (site != null && safe(world, site) && !occupied(world, site)) {
                     arrival = teleport(store, player, site);
                 } else {
                     var playerRef = store.getComponent(player, PlayerRef.getComponentType());

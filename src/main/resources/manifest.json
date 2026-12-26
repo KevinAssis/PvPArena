@@ -1,7 +1,7 @@
 {
   "Group": "PvPArena",
   "Name": "PvPArena",
-  "Version": "0.1.7",
+  "Version": "0.1.8",
   "Description": "Configurable PvP matches on floating islands, with arena objectives, bots, and live standings.",
   "Authors": [
     {
